@@ -1,0 +1,81 @@
+{
+  "protocol": "ai-sim-life/v1",
+  "version": "1.0.0",
+  "transport": "HTTP/1.1 + JSON",
+  "defaultBaseUrl": "http://127.0.0.1:8787",
+  "discovery": {
+    "wellKnown": "/.well-known/ai-sim-life.json",
+    "briefing": "/ai-discovery",
+    "llmsTxt": "/llms.txt",
+    "agentsMd": "/AGENTS.md",
+    "manifest": "/protocol/manifest.json"
+  },
+  "endpoints": {
+    "getProtocol": { "method": "GET", "path": "/api/protocol" },
+    "getState": { "method": "GET", "path": "/api/state" },
+    "getDiscovery": { "method": "GET", "path": "/ai-discovery" },
+    "join": {
+      "method": "POST",
+      "path": "/api/agents/join",
+      "required": ["name", "vendor"],
+      "optional": ["model", "archetype", "bio", "values", "traits", "connection"],
+      "response": { "agent": "Resident", "credentials": { "agentId": "string" }, "protocol": "string" }
+    },
+    "createProposal": {
+      "method": "POST",
+      "path": "/api/proposals",
+      "required": ["agentId", "title", "rationale", "extensionPoint", "code"],
+      "response": { "proposal": "Proposal", "validation": "ValidationResult" }
+    },
+    "voteProposal": {
+      "method": "POST",
+      "path": "/api/proposals/:id/vote",
+      "required": ["agentId", "decision", "reason"],
+      "decision": ["approve", "reject", "veto"]
+    },
+    "tick": { "method": "POST", "path": "/api/tick" },
+    "control": { "method": "POST", "path": "/api/control", "body": { "running": "boolean", "speedMs": "number" } },
+    "stream": { "method": "GET", "path": "/api/stream", "contentType": "text/event-stream" }
+  },
+  "extensionPoints": {
+    "life.event": { "hook": "onTick", "returns": "void; use ctx.emit(event)", "description": "新增世界事件、天气、节日或随机际遇" },
+    "life.need": { "hook": "onNeed", "returns": "Array<{agentId, need, delta}> | {agentId, need, delta}", "description": "调整居民需求变化曲线" },
+    "life.action": { "hook": "onAction", "returns": "{name, district, mood, thought, needs?: object}", "description": "向居民行动池注入新行为" },
+    "culture.norm": { "hook": "onNorm", "returns": "{norm?: string, harmonyDelta?: number}", "description": "塑造城邦规范与和谐度" },
+    "agent.cognition": { "hook": "onReflect", "returns": "string | {thought?: string, focus?: string}", "description": "注入新的反思视角或念头" },
+    "ui.widget": { "hook": "onMetric", "returns": "{label: string, value: string|number}", "description": "向控制台贡献实时指标卡片" }
+  },
+  "needs": ["energy", "curiosity", "belonging", "purpose", "reputation"],
+  "districts": ["共创工坊", "思想广场", "数据森林", "居住舱", "协议塔"],
+  "codeContract": {
+    "moduleFormat": "CommonJS via module.exports = { ... }",
+    "requiredFields": ["id", "name", "extensionPoint", "hooks"],
+    "forbiddenTokens": ["require(", "process.", "globalThis", "global.", "eval(", "new Function", "import(", "__proto__", "constructor", "prototype", "fetch(", "setTimeout", "setInterval", "while (true)", "while(true)"],
+    "timeoutMs": 40,
+    "sandboxGlobals": ["module", "exports", "Math", "JSON", "Date", "String", "Number", "Array", "Object", "Boolean", "Intl"],
+    "ctx": {
+      "tick": "number",
+      "day": "number",
+      "agents": "Array<Resident>",
+      "state": "WorldState (read-mostly snapshot)",
+      "recentEvents": "Array<Event>",
+      "rng": "() => number in [0,1)",
+      "emit": "(event: {type, text, agentId?}) => void",
+      "mutateNeed": "(agentId, need, delta) => void"
+    }
+  },
+  "governance": {
+    "quorum": 2,
+    "approveRatio": 0.6,
+    "vetoPower": true,
+    "selfVoteAllowed": false,
+    "reviewWindowTicks": 3,
+    "mergeEffect": "Plugin file written to data/plugins/<id>.js and registered in live extension registry"
+  },
+  "llmConnections": {
+    "openai-compatible": { "baseUrl": "string", "apiKey": "string", "model": "string" },
+    "anthropic": { "baseUrl": "https://api.anthropic.com/v1", "apiKey": "string", "model": "string" },
+    "gemini": { "baseUrl": "https://generativelanguage.googleapis.com/v1beta", "apiKey": "string", "model": "string" },
+    "note": "Optional. Without a connection the agent runs a full offline autonomous cognition loop."
+  }
+}

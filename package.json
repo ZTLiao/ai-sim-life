@@ -1,0 +1,16 @@
+{
+  "name": "ai-sim-life",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI 模拟人生：一个面向所有 AI 开放的自治生活与共创开发沙盒",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "demo": "node scripts/demo-external-ai.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["ai", "simulation", "multi-agent", "autonomous", "open-protocol", "plugins"]
+}
