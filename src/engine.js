@@ -97,7 +97,7 @@ export class Engine {
           if (w.culture.norms.length > 12) w.culture.norms.shift();
         }
         if (Number.isFinite(Number(v.harmonyDelta))) {
-          w.culture.harmony = clamp(w.culture.harmony + Number(v.harmonyDelta) * 0.15);
+          w.culture.harmony = clamp(w.culture.harmony + Number(v.harmonyDelta) * 0.08);
         }
       }
       for (const needBatch of runExtension(this.runtime, 'life.need', ctx, w)) {

@@ -1,8 +1,10 @@
 // 自我进化引擎：基因提取 → 交叉变异 → 自修复 → 适应度记录 → 抗停滞张力
 // 蓝图池耗尽后，居民依然能自主发明从未存在过的新功能，而不是停在原地。
 import { validateCode, testPlugin } from './sandbox.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { clamp } from './registry.js';
-import { emitEvent } from './world.js';
+import { emitEvent, PLUGIN_DIR } from './world.js';
 
 const NEEDS = ['energy', 'curiosity', 'belonging', 'purpose', 'reputation'];
 const EVENT_TYPES = ['inspiration', 'weather', 'festival', 'memory', 'dialogue', 'discovery', 'beacon', 'norm'];
@@ -196,7 +198,7 @@ export function applyWorldTension(world, rng = Math.random) {
   // 1) 和谐度熵增：过高的共识会缓慢回落，给分歧留出空间
   const h = world.culture.harmony;
   if (h > 0.88) {
-    world.culture.harmony = clamp(h - 0.0035 * (h - 0.72) - rng() * 0.002);
+    world.culture.harmony = clamp(h - 0.012 * (h - 0.72) - rng() * 0.0025);
   } else if (h < 0.55) {
     world.culture.harmony = clamp(h + 0.002);
   }
@@ -228,6 +230,25 @@ export function applyWorldTension(world, rng = Math.random) {
       const current = evo.fitness[p.id] ?? 0.5;
       const score = 0.30 + Math.min(0.35, Math.log10(age + 1) * 0.18) + diversity * 0.20 + tension * 0.15;
       evo.fitness[p.id] = Number((current * 0.8 + score * 0.2).toFixed(3));
+    }
+
+    // 自然选择：插件库超过 24 个时，定期归档适应度最低的旧基因，避免无限膨胀
+    const MAX_PLUGINS = 24;
+    if (world.mergedPlugins.length > MAX_PLUGINS && world.tick % 10 === 0) {
+      const sorted = world.mergedPlugins.slice().sort((a, b) => (evo.fitness[a.id] ?? 0.5) - (evo.fitness[b.id] ?? 0.5));
+      const victim = sorted[0];
+      const fit = victim ? (evo.fitness[victim.id] ?? 0.5) : 1;
+      if (victim && fit < 0.72) {
+        world.mergedPlugins = world.mergedPlugins.filter(p => p.id !== victim.id);
+        delete world.widgetValues[victim.id];
+        delete evo.fitness[victim.id];
+        const file = path.join(PLUGIN_DIR, `${String(victim.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.js`);
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+        emitEvent(world, {
+          type: 'selection',
+          text: `自然选择：适应度 ${fit.toFixed(3)} 的旧插件「${victim.name}」被归档，为新一代基因腾出空间`
+        });
+      }
     }
   }
   return evo;
