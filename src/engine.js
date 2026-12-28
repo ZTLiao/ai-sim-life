@@ -1,7 +1,7 @@
 // 引擎：驱动世界 tick、插件分发、自治认知与议会，并向 SSE 订阅者广播
 import { mulberry32 } from './sandbox.js';
 import { loadRuntime, buildContext, runExtension, syncPluginFiles } from './plugins.js';
-import { runAgentTick, submitProposal } from './cognition.js';
+import { runAgentTick } from './cognition.js';
 import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as submitCouncilProposal } from './council.js';
 import { createAgent, clamp } from './registry.js';
 import { loadWorld, saveWorld, emitEvent, summarizeWorld, addMemory } from './world.js';
@@ -11,6 +11,7 @@ export class Engine {
   constructor(world = null) {
     this.world = world || loadWorld();
     this.runtime = loadRuntime(this.world);
+    this.runtimeLoadedCount = (this.world.mergedPlugins || []).length;
     this.rng = mulberry32(this.world.seed + this.world.tick * 7919 + 13);
     this.listeners = new Set();
     this.running = false;
@@ -79,8 +80,9 @@ export class Engine {
       w.tick += 1;
       w.day = Math.floor(w.tick / 8) + 1;
       this.rng = mulberry32(w.seed + w.tick * 7919 + 13);
-      if (this.runtime.failed.length || this.runtime.byExtension['life.event'].length !== w.mergedPlugins.filter(p => p.extensionPoint === 'life.event').length) {
+      if (this.runtime.failed.length || this.runtimeLoadedCount !== w.mergedPlugins.length) {
         this.runtime = loadRuntime(w);
+        this.runtimeLoadedCount = w.mergedPlugins.length;
       }
       const ctx = buildContext(w, this.rng);
 
@@ -115,8 +117,9 @@ export class Engine {
 
       // 3) 议会评审与投票
       reviewOpenProposals(w, this.rng);
-      if (this.runtime.byExtension['life.event'].length !== w.mergedPlugins.filter(p => p.extensionPoint === 'life.event').length) {
+      if (this.runtimeLoadedCount !== w.mergedPlugins.length) {
         this.runtime = loadRuntime(w);
+        this.runtimeLoadedCount = w.mergedPlugins.length;
       }
 
       // 4) 世界指标演进
@@ -133,7 +136,7 @@ export class Engine {
         tick: w.tick,
         summary: summarizeWorld(w),
         newEvents: w.events.slice(eventMark),
-        newProposals: w.proposals.slice(0, Math.max(0, proposalMark - w.proposals.length))
+        newProposals: w.proposals.slice(0, Math.max(0, w.proposals.length - proposalMark))
       };
       this.broadcast('tick', result);
       return result;
@@ -159,9 +162,11 @@ export class Engine {
         if (!agent) break;
         const draft = generateProposalFor(agent, w, this.rng);
         if (draft) {
-          submitProposal(w, agent, draft);
-          agent.lastProposalTick = w.tick;
-          agent.stats.proposals += 1;
+          const submitted = submitCouncilProposal(w, agent, draft);
+          if (submitted.ok) {
+            agent.lastProposalTick = w.tick;
+            agent.stats.proposals += 1;
+          }
           adjustNeedSafe(agent, 'purpose', 0.05);
         }
       }
@@ -202,8 +207,9 @@ export class Engine {
     const proposal = this.world.proposals.find(p => p.id === proposalId);
     const before = proposal?.status;
     const result = castVote(this.world, agent, proposal, decision, reason, this.rng);
-    if (result.ok && result.merged && this.runtime.byExtension['life.event'].length !== this.world.mergedPlugins.filter(p => p.extensionPoint === 'life.event').length) {
+    if (result.ok && result.merged && this.runtimeLoadedCount !== this.world.mergedPlugins.length) {
       this.runtime = loadRuntime(this.world);
+      this.runtimeLoadedCount = this.world.mergedPlugins.length;
     }
     saveWorld(this.world);
     this.broadcast('vote', { proposal, before, after: proposal?.status, ok: result.ok, error: result.error });

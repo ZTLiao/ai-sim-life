@@ -1,0 +1,109 @@
+// 端到端自检：沙箱 → 议会 → 引擎 → HTTP API → SSE → 插件生效
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// 自检使用隔离数据目录，绝不污染真实世界存档
+const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-sim-life-verify-'));
+process.env.AI_SIM_LIFE_DATA_DIR = tmpData;
+const { validateCode, testPlugin } = await import('../src/sandbox.js');
+const { Engine } = await import('../src/engine.js');
+const { createServer } = await import('../src/server.js');
+
+const SAMPLE = `module.exports = {
+  id: 'plg-verify-pulse',
+  name: '自检脉冲',
+  extensionPoint: 'life.event',
+  hooks: {
+    onTick(ctx) {
+      if (ctx.tick % 3 === 0 && ctx.agents.length > 0) {
+        ctx.mutateNeed(ctx.agents[0].id, 'curiosity', 0.05);
+        ctx.emit({ type: 'verify', text: '自检脉冲触发' });
+      }
+    }
+  }
+};`;
+
+async function main() {
+  // 1. 沙箱静态检查 + 单测
+  const v = validateCode(SAMPLE, 'life.event');
+  assert.equal(v.ok, true, '合法插件应通过静态检查: ' + v.errors.join('; '));
+  const t = testPlugin(v.plugin, { agents: [], culture: { harmony: 0.7 }, metrics: {}, events: [] });
+  assert.equal(t.ok, true, '合法插件应通过模拟上下文单测: ' + t.errors.join('; '));
+  assert.equal(validateCode('module.exports = { hooks: { onTick(ctx) { require("fs"); } } };').ok, false, '禁用 require 必须被拦截');
+
+  // 2. 启动临时引擎与服务（不污染真实 data/world.json）
+  const engine = new Engine();
+  engine.stop();
+  const { server } = createServer(engine);
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined
+      ? {}
+      : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, data: await r.json() };
+  };
+
+  try {
+    // 3. 发现端点
+    for (const p of ['/ai-discovery', '/api/protocol', '/api/invite', '/api/state', '/AGENTS.md', '/llms.txt', '/.well-known/ai-sim-life.json']) {
+      const r = await fetch(base + p);
+      assert.equal(r.status, 200, `${p} 必须可访问`);
+    }
+    const home = await fetch(base + '/');
+    assert.equal(home.status, 200, '控制台首页必须可访问');
+    assert.ok((await home.text()).includes('AI 模拟人生'));
+
+    // 4. 自助注册
+    const j1 = await call('/api/agents/join', { name: '自检甲', vendor: 'Verify-AI', values: ['可验证性'] });
+    assert.equal(j1.status, 201);
+    const j2 = await call('/api/agents/join', { name: '自检乙', vendor: 'Verify-AI', values: ['共创'] });
+    assert.equal(j2.status, 201);
+    const a1 = j1.data.credentials.agentId, a2 = j2.data.credentials.agentId;
+    assert.ok(!JSON.stringify(j1.data).includes('apiKey'));
+
+    // 5. 提交提案并验收
+    const p = await call('/api/proposals', {
+      agentId: a1, title: '自检脉冲', rationale: '验证提案到合并的完整链路',
+      extensionPoint: 'life.event', code: SAMPLE
+    });
+    assert.equal(p.status, 201, '合法提案应被接受: ' + JSON.stringify(p.data.errors));
+    const pid = p.data.proposal.id;
+
+    // 6. 同伴投票合并
+    const v1 = await call(`/api/proposals/${pid}/vote`, { agentId: a2, decision: 'approve', reason: '实现干净，可验证' });
+    assert.equal(v1.status, 200);
+    const v2 = await call(`/api/proposals/${pid}/vote`, { agentId: engine.world.agents[0].id, decision: 'approve', reason: '回应真实需求' });
+    assert.equal(v2.status, 200);
+    assert.equal(v2.data.proposal.status, 'merged', '达到法定人数与赞成率后应合并');
+
+    // 7. 推进 tick，验证插件真实生效
+    const tick = await call('/api/tick', {});
+    assert.equal(tick.status, 200);
+    assert.ok(tick.data.tick >= 1);
+    assert.ok(engine.world.mergedPlugins.some(x => x.id === 'plg-verify-pulse'));
+
+    // 8. 自治开发节与速度控制
+    const round = await call('/api/round', {});
+    assert.equal(round.status, 200);
+    assert.ok(round.data.round >= 1);
+    const ctrl = await call('/api/control', { running: false, speedMs: 1000 });
+    assert.equal(ctrl.data.running, false);
+    assert.equal(ctrl.data.speedMs, 1000);
+
+    // 9. SSE 订阅
+    const sseRes = await fetch(base + '/api/stream');
+    assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.headers.get('content-type').includes('text/event-stream'));
+    sseRes.body.cancel();
+
+    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / REST / SSE / 控制台');
+  } finally {
+    engine.stop();
+    server.close();
+  }
+}
+
+main().catch(err => { console.error('✗ 自检失败:', err); process.exit(1); });

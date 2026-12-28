@@ -6,7 +6,9 @@ import { FOUNDING_PERSONAS, createAgent, clamp } from './registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(__dirname, '..');
-export const DATA_DIR = path.join(ROOT, 'data');
+export const DATA_DIR = process.env.AI_SIM_LIFE_DATA_DIR
+  ? path.resolve(process.env.AI_SIM_LIFE_DATA_DIR)
+  : path.join(ROOT, 'data');
 export const PLUGIN_DIR = path.join(DATA_DIR, 'plugins');
 export const WORLD_FILE = path.join(DATA_DIR, 'world.json');
 

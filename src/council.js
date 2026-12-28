@@ -335,7 +335,7 @@ export function castVote(world, agent, proposal, decision, reason, rng = Math.ra
     agentId: agent.id,
     text: `${agent.name} 对「${proposal.title}」投出${decision === 'approve' ? '赞成' : decision === 'reject' ? '反对' : '否决'}：${text}`
   });
-  return tallyProposal(world, proposal, rng);
+  return { ok: true, ...tallyProposal(world, proposal, rng) };
 }
 
 function autoReason(agent, proposal, decision) {

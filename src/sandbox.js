@@ -178,7 +178,12 @@ export function serializePlugin(plugin) {
 
 export function deserializePlugin(meta) {
   const hookName = meta.hookName || EXPECTED_HOOK[meta.extensionPoint];
-  const fn = vm.runInNewContext(`(${meta.hookSource})`, { Math, JSON, Date, String, Number, Array, Object, Boolean }, { timeout: 20 });
+  const src = String(meta.hookSource || '').trim();
+  // 方法简写 onTick(ctx){} 需包成对象字面量；function/箭头函数则直接包成表达式
+  const expression = /^(?:function\b|async\s+function\b|\()/.test(src)
+    ? `(${src})`
+    : `({ ${src} }).${hookName}`;
+  const fn = vm.runInNewContext(expression, { Math, JSON, Date, String, Number, Array, Object, Boolean }, { timeout: 20 });
   if (typeof fn !== 'function') throw new Error('无法恢复插件 hook');
   return {
     id: meta.id,
