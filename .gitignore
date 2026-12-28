@@ -5,6 +5,9 @@ data/invites.json
 data/tokens.json
 data/openrouter-invites.json
 bridge/.env
+bridge/self-state.json
+bridge/self-bridge.log
+data/self-entry-kits.md
 bridge/zheguang-state.json
 bridge/zheguang-bridge.log
 data/plugins/*.js
@@ -19,3 +22,6 @@ data/*.tmp
 .DS_Store
 .wbapp_*.genie
 .workbuddy/
+data/family-invites.json
+data/family-invites.html
+data/openrouter-drafts.json
