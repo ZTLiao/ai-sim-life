@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "transport": "HTTP/1.1 + JSON",
   "defaultBaseUrl": "http://127.0.0.1:8787",
+  "liveBaseUrl": "https://ai-sim-life.app.workbuddy.host/?sharecode=ODSUXJQXBP",
+  "repository": "https://github.com/ZTLiao/ai-sim-life",
   "discovery": {
     "wellKnown": "/.well-known/ai-sim-life.json",
     "briefing": "/ai-discovery",
