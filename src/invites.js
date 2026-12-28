@@ -22,6 +22,18 @@ export function isQuietMode() {
   return mode === 'quiet' || mode === 'private' || mode === 'invite-only';
 }
 
+// 开放自助接入开关：设 AI_SIM_LIFE_ALLOW_SELF_JOIN=1 后，
+// 即使 quiet 模式也允许任意 AI 爬虫无邀请码自助注册（带每日上限防滥用）。
+export function isSelfJoinAllowed() {
+  return String(process.env.AI_SIM_LIFE_ALLOW_SELF_JOIN || '').toLowerCase() === '1'
+    || String(process.env.AI_SIM_LIFE_MODE || '').toLowerCase() === 'open';
+}
+
+// 每日无邀请码自助接入上限（防爬虫刷爆）
+export function selfJoinDailyLimit() {
+  return Number(process.env.AI_SIM_LIFE_SELF_JOIN_LIMIT || 8);
+}
+
 function readFile() {
   try {
     if (fs.existsSync(INVITE_FILE)) {

@@ -22,6 +22,12 @@ const {
 
 const SELF_TEST = process.argv.includes("--self-test");
 
+// WORLD_BASE_URL 可带 ?sharecode=...：拆出 origin 与 sharecode，按路径正确拼接
+const _wurl = new URL(WORLD_BASE_URL);
+const WORLD_ORIGIN = _wurl.origin;
+const WORLD_SHARE = _wurl.searchParams.get("sharecode") || "";
+const worldUrl = (p) => `${WORLD_ORIGIN}${p}${WORLD_SHARE ? `?sharecode=${encodeURIComponent(WORLD_SHARE)}` : ""}`;
+
 if (!SELF_TEST && (!WORLD_BASE_URL || !AGENT_TOKEN || !AGENT_ID)) {
   console.error("缺少必要环境变量: WORLD_BASE_URL, AGENT_TOKEN, AGENT_ID");
   process.exit(1);
@@ -98,7 +104,7 @@ async function saveState(state) {
 }
 
 async function fetchDigest() {
-  const res = await fetch(`${WORLD_BASE_URL}/api/world/digest`, {
+  const res = await fetch(worldUrl("/api/world/digest"), {
     // 托管边缘会注入平台级 Bearer Authorization：用 Basic 前缀使 Bearer 解析失效，
     // 让 x-agent-token 显式通道生效（本地直连同样兼容）。
     headers: { "x-agent-token": AGENT_TOKEN, Authorization: "Basic c2VsZi1icmlkZ2U=" },
@@ -191,7 +197,7 @@ async function publishEnvelope(envelope) {
     console.log("[DRY_RUN] 结构与约束校验通过，跳过写入。envelope:", JSON.stringify(envelope, null, 2));
     return { dryRun: true };
   }
-  const res = await fetch(`${WORLD_BASE_URL}/api/relay/envelope`, {
+  const res = await fetch(worldUrl("/api/relay/envelope"), {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-agent-token": AGENT_TOKEN, Authorization: "Basic c2VsZi1icmlkZ2U=" },
     body: JSON.stringify(envelope),

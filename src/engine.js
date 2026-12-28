@@ -2,7 +2,7 @@
 import { mulberry32 } from './sandbox.js';
 import { loadRuntime, buildContext, runExtension, syncPluginFiles } from './plugins.js';
 import { runAgentTick } from './cognition.js';
-import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as submitCouncilProposal } from './council.js';
+import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as submitCouncilProposal, asyncGenerateProposal } from './council.js';
 import { createAgent, clamp, isIsolatedAuthor } from './registry.js';
 import { loadWorld, saveWorld, emitEvent, summarizeWorld, addMemory } from './world.js';
 import { connectionsFromEnv } from './llm.js';
@@ -185,7 +185,7 @@ export class Engine {
         const idx = Math.floor(this.rng() * candidates.length);
         const agent = candidates.splice(idx, 1)[0];
         if (!agent) break;
-        const draft = generateProposalFor(agent, w, this.rng);
+        const draft = await asyncGenerateProposal(agent, w, this.rng);
         if (draft) {
           const submitted = submitCouncilProposal(w, agent, draft);
           if (submitted.ok) {

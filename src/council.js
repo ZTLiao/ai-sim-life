@@ -4,6 +4,7 @@ import { writePluginFile } from './plugins.js';
 import { adjustNeed, adjustRelationship, addMemory, emitEvent } from './world.js';
 import { slugId as makeId, isIsolatedAuthor } from './registry.js';
 import { evolvePlugin, recordMerge } from './evolution.js';
+import { recordRelease } from './release.js';
 
 // ---------- 功能蓝图：不同人格会偏好不同方向，生成真实可运行代码 ----------
 
@@ -261,6 +262,30 @@ function needsPhrase(agent) {
   return map[lowest] || '居民的真实需要';
 }
 
+// ---------- 真实 AI 创作优先（异步）：真实模型写代码 → 沙箱迭代 → 回退模板 ----------
+import { llmDraftWithIteration } from './llm-proposals.js';
+
+const EXT_CYCLE = ['life.event', 'life.need', 'life.action', 'culture.norm', 'agent.cognition', 'ui.widget'];
+
+/**
+ * 异步提案生成入口（供 engine/cognition 在 tick 中 await）：
+ * 1. 若居民挂了真实模型连接（agent.connection），让真实 LLM 亲自创作代码，
+ *    并自动依据沙箱反馈迭代最多 2 轮——这是"真实创造力 + 代码迭代"闭环。
+ * 2. 无连接或创作失败 → 回退到蓝图/进化模板，保证世界不中断。
+ */
+export async function asyncGenerateProposal(agent, world, rng) {
+  if (agent.connection && !isIsolatedAuthor(agent)) {
+    const ext = EXT_CYCLE[Math.floor(rng() * EXT_CYCLE.length)];
+    try {
+      const draft = await llmDraftWithIteration(agent, world, ext, 2);
+      if (draft) {
+        return { ...draft, source: draft.source || 'llm-real' };
+      }
+    } catch { /* 创作异常，静默回退模板 */ }
+  }
+  return generateProposalFor(agent, world, rng);
+}
+
 // ---------- 提案提交与沙箱验收 ----------
 
 export function submitProposal(world, agent, input) {
@@ -455,6 +480,15 @@ export function mergeProposal(world, proposal, rng = Math.random) {
   world.mergedPlugins.push(meta);
   writePluginFile(world, meta);
   recordMerge(world, meta.id, proposal.lineage);
+  // 发版登记：语义化版本号 + 变更日志，让代码迭代可追踪、可回滚
+  const release = recordRelease(meta, {
+    tick: world.tick,
+    day: world.day,
+    agentName: author?.name,
+    proposalId: proposal.id,
+    note: proposal.rationale?.slice(0, 160)
+  });
+  proposal.release = { version: release.version, releaseId: release.releaseId, kind: release.kind };
   proposal.status = 'merged';
   proposal.mergedPluginId = meta.id;
   if (author) {

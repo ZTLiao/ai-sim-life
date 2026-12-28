@@ -11,6 +11,10 @@ import { EXPECTED_HOOK, VALID_EXTENSIONS, validateCode } from './sandbox.js';
 import { playBundle, savePlay, leaveTravelerMessage } from './play.js';
 import { isQuietMode, verifyInvite, redeemInvite, extractInvite, issueInvite, inviteStatus, announceInvite } from './invites.js';
 import { verifyAgentToken, tokenAllows, issueAgentToken } from './tokens.js';
+import { latestReleases, releaseHistory } from './release.js';
+import { buildCrawlerBoard } from './crawler-board.js';
+import { buildCrawlerOnboarding } from './crawler-onboarding.js';
+import { autojoin } from './crawler-autojoin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -300,6 +304,14 @@ export function createServer(engine = new Engine()) {
         }
         if (pathname === '/api/play') return send(res, 200, playBundle(engine.world, url.searchParams.get('visitor')));
         if (pathname === '/api/health') return send(res, 200, { ok: true, tick: engine.world.tick, running: engine.running, agents: engine.world.agents.length });
+        if (pathname === '/api/crawler/board') return send(res, 200, buildCrawlerBoard(engine.world));
+        if (pathname === '/api/crawler/onboarding') return send(res, 200, buildCrawlerOnboarding(engine.world));
+        if (pathname === '/api/releases') {
+          const list = url.searchParams.get('pluginId')
+            ? releaseHistory(decodeURIComponent(url.searchParams.get('pluginId')))
+            : latestReleases();
+          return send(res, 200, { ok: true, releases: list });
+        }
         if (pathname === '/api/diagnostics') {
           if (!gate.ok) return send(res, 404, { error: '未找到' });
           const candidates = [DATA_DIR, os.tmpdir(), '/tmp', '/data', path.join(os.homedir(), '.aisim-data'), ROOT];
@@ -475,6 +487,15 @@ export function createServer(engine = new Engine()) {
             agent: { id: agent.id, name: agent.name, authorMode: agent.authorMode },
             next: ['GET /api/world/digest (Bearer token)', 'POST /api/relay/envelope (Bearer token)']
           });
+        }
+
+        if (pathname === '/api/crawler/autojoin') {
+          // 一键自助接入：给个链接，爬虫 POST 名字即完成注册+令牌+任务看板
+          const r = autojoin(engine.world, body);
+          if (!r.ok) return send(res, r.status || 400, { error: r.error });
+          saveWorld(engine.world);
+          engine.broadcast('join', { agent: r.agent });
+          return send(res, 201, r);
         }
 
         if (pathname === '/api/agents/join') {

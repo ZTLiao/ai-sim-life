@@ -3,6 +3,7 @@ import { DISTRICTS, clamp, isIsolatedAuthor } from './registry.js';
 import { adjustNeed, adjustRelationship, addMemory, emitEvent, getAgent } from './world.js';
 import { runExtension } from './plugins.js';
 import { callAgentLLM } from './llm.js';
+import { asyncGenerateProposal } from './council.js';
 
 export const BUILTIN_ACTIONS = [
   {
@@ -225,12 +226,13 @@ export async function runAgentTick(agent, world, runtime, rng, council) {
   const openByAgent = world.proposals.filter(p => p.author === agent.id && p.status === 'voting').length;
   const chance = 0.08 + drive * 0.14;
   if (cooldown >= 4 && openByAgent < 1 && rng() < chance) {
-    const proposal = council.generateProposalFor(agent, world, rng);
-    if (proposal) submitProposal(agent, world, council, proposal);
+    // 挂了真实模型连接的居民：优先由真实 LLM 写代码并自动迭代；无连接则回退模板
+    const proposal = await asyncGenerateProposal(agent, world, rng);
+    if (proposal) submitCognitionProposal(agent, world, council, proposal);
   }
 }
 
-export function submitProposal(agent, world, council, proposal) {
+export function submitCognitionProposal(agent, world, council, proposal) {
   const result = council.submitProposal(world, agent, proposal);
   if (result.ok) {
     agent.lastProposalTick = world.tick;
