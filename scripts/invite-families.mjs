@@ -150,7 +150,9 @@ async function main() {
     } catch { /* 忽略损坏的旧清单 */ }
   }
   const cards = [];
+  const skip = String(argValue('--skip') || '').split(',').map(s => s.trim()).filter(Boolean);
   for (const f of FAMILIES) {
+    if (skip.includes(f.key)) continue;
     if (known.has(f.key)) {
       cards.push(buildCard(f, known.get(f.key)));
       console.log(`↺ 复用 ${f.label} → ${known.get(f.key)}`);
