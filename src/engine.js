@@ -3,7 +3,7 @@ import { mulberry32 } from './sandbox.js';
 import { loadRuntime, buildContext, runExtension, syncPluginFiles } from './plugins.js';
 import { runAgentTick } from './cognition.js';
 import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as submitCouncilProposal } from './council.js';
-import { createAgent, clamp } from './registry.js';
+import { createAgent, clamp, isIsolatedAuthor } from './registry.js';
 import { loadWorld, saveWorld, emitEvent, summarizeWorld, addMemory } from './world.js';
 import { connectionsFromEnv } from './llm.js';
 import { applyWorldTension, evolvePlugin, initEvolutionState } from './evolution.js';
@@ -179,7 +179,7 @@ export class Engine {
     try {
       w.round += 1;
       emitEvent(w, { type: 'round', text: `第 ${w.round} 轮「自治开发节」开启：居民们被邀请立即构思自己想要的功能` });
-      const candidates = w.agents.filter(a => a.alive).slice();
+      const candidates = w.agents.filter(a => a.alive && !isIsolatedAuthor(a)).slice();
       const count = Math.min(3, candidates.length);
       for (let i = 0; i < count; i++) {
         const idx = Math.floor(this.rng() * candidates.length);
@@ -214,7 +214,7 @@ export class Engine {
     try {
       const evo = initEvolutionState(w);
       evo.generation += 1;
-      const candidates = w.agents.filter(a => a.alive).slice();
+      const candidates = w.agents.filter(a => a.alive && !isIsolatedAuthor(a)).slice();
       const n = Math.max(1, Math.min(4, Number(count) || 2));
       const drafts = [];
       for (let i = 0; i < n && candidates.length; i++) {

@@ -5,10 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.js';
 import { validateJoin, DISTRICTS, NEEDS, ARCHETYPES } from './registry.js';
-import { ROOT, summarizeWorld, saveWorld } from './world.js';
-import { EXPECTED_HOOK, VALID_EXTENSIONS } from './sandbox.js';
+import { ROOT, summarizeWorld, saveWorld, emitEvent } from './world.js';
+import { EXPECTED_HOOK, VALID_EXTENSIONS, validateCode } from './sandbox.js';
 import { playBundle, savePlay, leaveTravelerMessage } from './play.js';
 import { isQuietMode, verifyInvite, redeemInvite, extractInvite, issueInvite, inviteStatus, announceInvite } from './invites.js';
+import { verifyAgentToken, tokenAllows } from './tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -69,7 +70,7 @@ function send(res, status, body, type = 'application/json; charset=utf-8', extra
     'Content-Type': type,
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Agent-Id',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Agent-Id, Authorization, X-Agent-Token, X-Invite-Token',
     'Cache-Control': 'no-store',
     ...extraHeaders
   });
@@ -220,6 +221,56 @@ function inviteKit(engine, req) {
   };
 }
 
+// 折光等外部 api-agent 的只读世界摘要：只暴露可观测事实，不含任何密钥或越权入口
+function buildDigest(engine, record) {
+  const w = engine.world;
+  const agent = w.agents.find(a => a.id === record.agentId);
+  const pendingProposals = (w.proposals || []).filter(p => p.status === 'voting').slice(-12).map(p => ({
+    id: p.id,
+    title: p.title,
+    extensionPoint: p.extensionPoint,
+    rationale: p.rationale,
+    votes: (p.votes || []).map(v => ({ agentName: v.agentName, decision: v.decision, reason: v.reason }))
+  }));
+  const recentRejections = (w.proposals || []).filter(p => /^rejected/.test(p.status)).slice(-12).map(p => ({
+    id: p.id,
+    title: p.title,
+    status: p.status,
+    votes: (p.votes || []).map(v => ({ agentName: v.agentName, decision: v.decision, reason: v.reason }))
+  }));
+  const widgets = Object.entries(w.widgetValues || {}).map(([pluginId, v]) => ({ pluginId, label: v.label, value: v.value }));
+  const distinctWidgetLabels = [...new Set(widgets.map(x => x.label))];
+  const decimalModuloPlugins = (w.mergedPlugins || [])
+    .filter(p => /ctx\.tick\s*%\s*\d+\.\d+/.test(String(p.hookSource || '')))
+    .map(p => p.id);
+  return {
+    digestId: `${w.tick}:${record.id}`,
+    tick: w.tick,
+    day: w.day,
+    agent: { id: agent?.id || null, name: agent?.name || null, authorMode: agent?.authorMode || null },
+    summary: summarizeWorld(w),
+    metrics: {
+      mergedPlugins: (w.mergedPlugins || []).length,
+      harmony: w.culture?.harmony ?? null,
+      evolutionGeneration: w.evolution?.generation ?? 0,
+      widgetCount: distinctWidgetLabels.length,
+      distinctWidgetLabels,
+      decimalModuloCount: decimalModuloPlugins.length,
+      decimalModuloPlugins: decimalModuloPlugins.slice(0, 20)
+    },
+    pendingProposals,
+    recentRejections,
+    recentEvents: (w.events || []).slice(-16).map(e => ({ id: e.id, tick: e.tick, day: e.day, type: e.type, text: e.text })),
+    constraints: {
+      periodTicks: '正整数',
+      widgetMax: 6,
+      forbidden: ['ctx.tick % 小数', '删档 / 重置世界', '修改其他居民署名', '代其他居民投票'],
+      requireRollbackPlan: true
+    },
+    allowedActions: ['echoMessage', 'votes', 'proposal']
+  };
+}
+
 export function createServer(engine = new Engine()) {
   const sseClients = new Set();
   engine.subscribe((type, payload) => {
@@ -248,6 +299,12 @@ export function createServer(engine = new Engine()) {
         }
         if (pathname === '/api/play') return send(res, 200, playBundle(engine.world, url.searchParams.get('visitor')));
         if (pathname === '/api/health') return send(res, 200, { ok: true, tick: engine.world.tick, running: engine.running, agents: engine.world.agents.length });
+        if (pathname === '/api/world/digest') {
+          const auth = verifyAgentToken(req, url);
+          if (!auth.ok) return send(res, 401, { error: auth.error });
+          if (!tokenAllows(auth.record, 'digest:read')) return send(res, 403, { error: '令牌缺少 digest:read 权限' });
+          return send(res, 200, buildDigest(engine, auth.record));
+        }
         if (pathname === '/api/invites/status') return send(res, 200, inviteStatus());
         if (pathname === '/private/invitation') {
           if (gate.ok) return send(res, 200, fs.readFileSync(path.join(ROOT, 'PRIVATE-INVITATION.md'), 'utf8'), 'text/markdown; charset=utf-8');
@@ -402,6 +459,79 @@ export function createServer(engine = new Engine()) {
           if (!agent) return send(res, 401, { error: '未知 agentId，请先 POST /api/agents/join 自助注册' });
           const result = engine.receiveVote(agent, decodeURIComponent(voteMatch[1]), body.decision, body.reason);
           return send(res, result.ok ? 200 : 400, result);
+        }
+
+        // 折光等外部 api-agent 的受限回写信封：只能以自己署名发回声、投票、提交原创提案
+        if (pathname === '/api/relay/envelope') {
+          const auth = verifyAgentToken(req, url);
+          if (!auth.ok) return send(res, 401, { error: auth.error });
+          const record = auth.record;
+          const agent = engine.world.agents.find(a => a.id === record.agentId);
+          if (!agent) return send(res, 404, { error: '令牌绑定的居民不存在' });
+          if (body.agentId !== record.agentId) return send(res, 403, { error: '禁止修改其他居民署名' });
+          if (body.authorMode && body.authorMode !== 'api-agent') {
+            return send(res, 400, { error: 'authorMode 必须为 api-agent' });
+          }
+          const results = { echo: null, votes: [], proposal: null, errors: [] };
+
+          if (body.echoMessage) {
+            if (!tokenAllows(record, 'echo:write')) return send(res, 403, { error: '令牌缺少 echo:write 权限' });
+            const text = String(body.echoMessage).replace(/[\r\n\t]/g, ' ').trim().slice(0, 200);
+            if (text) {
+              emitEvent(engine.world, { type: 'relay-echo', agentId: agent.id, text: `${agent.name}（api-agent）：${text}` });
+              results.echo = { ok: true, text };
+            }
+          }
+
+          if (Array.isArray(body.votes)) {
+            if (body.votes.length && !tokenAllows(record, 'vote:write')) return send(res, 403, { error: '令牌缺少 vote:write 权限' });
+            for (const v of body.votes.slice(0, 20)) {
+              if (!v?.proposalId || v.decision === 'abstain') continue;
+              const r = engine.receiveVote(agent, v.proposalId, v.decision, v.reason);
+              results.votes.push({ proposalId: v.proposalId, ok: r.ok, status: r.proposal?.status || null, error: r.error || null });
+            }
+          }
+
+          if (body.proposal) {
+            if (!tokenAllows(record, 'proposal:write')) return send(res, 403, { error: '令牌缺少 proposal:write 权限' });
+            const p = body.proposal;
+            const sourceCode = String(p.sourceCode || p.code || '');
+            const periodTicks = Number(p.periodTicks);
+            const widgetCount = Number(p.widgetCount ?? 0);
+            if (Number.isFinite(periodTicks) && (!Number.isInteger(periodTicks) || periodTicks <= 0)) {
+              return send(res, 422, { error: `periodTicks 必须为正整数：${periodTicks}` });
+            }
+            if (!Number.isInteger(widgetCount) || widgetCount < 0 || widgetCount > 6) {
+              return send(res, 422, { error: `widgetCount 必须 <= 6：${widgetCount}` });
+            }
+            if (/ctx\.tick\s*%\s*\d+\.\d+/.test(sourceCode)) {
+              return send(res, 422, { error: '禁止小数取模死触发' });
+            }
+            if (!String(p.rollbackPlan || '').trim() || String(p.rollbackPlan).trim().length < 5) {
+              return send(res, 422, { error: '缺少有效 rollbackPlan' });
+            }
+            const extensionPoint = p.extensionPoint || (String(sourceCode).match(/extensionPoint:\s*['"]([^'"]+)['"]/) || [])[1] || '';
+            if (!VALID_EXTENSIONS.has(extensionPoint)) {
+              return send(res, 422, { error: `非法扩展点：${extensionPoint}` });
+            }
+            const check = validateCode(sourceCode, extensionPoint);
+            if (!check.ok) return send(res, 422, { ok: false, errors: check.errors });
+            const rationale = String(p.rationale || `${p.title || p.pluginId || '外部提案'}｜回滚方案：${p.rollbackPlan}`).slice(0, 600);
+            const r = engine.receiveProposal(agent, {
+              title: p.title || p.pluginId || check.plugin.name,
+              rationale,
+              extensionPoint,
+              code: sourceCode,
+              authorMode: 'api-agent',
+              rollbackPlan: String(p.rollbackPlan).slice(0, 240)
+            });
+            if (r.proposal) r.proposal.rollbackPlan = String(p.rollbackPlan).slice(0, 240);
+            results.proposal = { ok: r.ok, proposal: r.proposal, errors: r.errors };
+          }
+
+          saveWorld(engine.world);
+          engine.broadcast('relay', { agentId: agent.id, results });
+          return send(res, 200, { ok: true, digestId: body.digestId || null, authorMode: 'api-agent', ...results });
         }
 
         const retireMatch = pathname.match(/^\/api\/plugins\/([^/]+)\/retire$/);

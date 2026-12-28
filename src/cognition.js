@@ -1,5 +1,5 @@
 // 自治认知：感知 → 反思 → 计划 → 行动 → 创造
-import { DISTRICTS, clamp } from './registry.js';
+import { DISTRICTS, clamp, isIsolatedAuthor } from './registry.js';
 import { adjustNeed, adjustRelationship, addMemory, emitEvent, getAgent } from './world.js';
 import { runExtension } from './plugins.js';
 import { callAgentLLM } from './llm.js';
@@ -185,7 +185,7 @@ export function applyAction(agent, world, action, rng, extraThought = '') {
 export async function runAgentTick(agent, world, runtime, rng, council) {
   if (!agent.alive) return;
   // 外部 AI 经人工转交参与的居民：不应由世界代为编造其思想、行动或提案
-  if (agent.authorMode === 'external-relay') return;
+  if (isIsolatedAuthor(agent)) return;
   const reflection = reflect(agent, world, runtime, rng);
   agent.currentThought = reflection.thought;
 

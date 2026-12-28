@@ -2,7 +2,7 @@
 import { validateCode, testPlugin, serializePlugin, EXPECTED_HOOK } from './sandbox.js';
 import { writePluginFile } from './plugins.js';
 import { adjustNeed, adjustRelationship, addMemory, emitEvent } from './world.js';
-import { slugId as makeId } from './registry.js';
+import { slugId as makeId, isIsolatedAuthor } from './registry.js';
 import { evolvePlugin, recordMerge } from './evolution.js';
 
 // ---------- 功能蓝图：不同人格会偏好不同方向，生成真实可运行代码 ----------
@@ -390,7 +390,7 @@ export function reviewOpenProposals(world, rng = Math.random) {
   for (const proposal of world.proposals) {
     if (proposal.status !== 'voting') continue;
     if (world.tick - proposal.createdTick < 1) continue;
-    const voters = world.agents.filter(a => a.alive && a.authorMode !== 'external-relay' && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
+    const voters = world.agents.filter(a => a.alive && !isIsolatedAuthor(a) && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
     // 每轮最多让 2~3 位居民评审，形成渐进式议会讨论
     const quota = Math.max(1, Math.min(voters.length, 3 - (proposal.votes.length % 3)));
     for (let i = 0; i < quota && i < voters.length; i++) {
