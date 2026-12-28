@@ -37,7 +37,10 @@ export function extractGenes(world) {
       if (m[1] && !genes.types.includes(m[1])) genes.types.push(m[1]);
     }
     for (const m of src.matchAll(/text:\s*'([^']{2,40})'/g)) {
-      genes.prefixes.push(m[1]);
+      // 只收录完整的开头短语：剔除过短碎片、含模板残片（——）或 undefined 的片段，
+      // 避免拼出「第 ——把这个念头写成能跑的代码」这类空槽句子
+      const frag = m[1].trim();
+      if (frag.length >= 4 && !/——|undefined/.test(frag)) genes.prefixes.push(frag);
     }
     genes.parents.push(meta.id);
   }
@@ -68,11 +71,13 @@ function geneId(prefix, rng, tick) {
 
 // ---------- 交叉 + 变异，合成一个全新插件 ----------
 function synthesizeCode(extensionPoint, genes, rng, tick, generation, parentA, parentB) {
-  const period = pick(genes.periods, rng, true, 6);
+  // 周期必须是 >=2 的整数：小数周期会让整数 tick 取模因浮点误差几乎永不命中，产生死触发
+  const period = Math.max(2, Math.round(pick(genes.periods, rng, true, 6)));
   const need = pick(genes.needs, rng, false, 'curiosity');
   const delta = Math.min(0.18, Math.max(0.03, pick(genes.deltas, rng, true, 0.08)));
   const type = pick(genes.types, rng, false, 'inspiration');
-  const label = pick(genes.prefixes, rng, false, '进化脉冲落在');
+  // 清理标签尾部悬空的冒号/逗号/空白，保证拼进「——把…」或「：如果…」时句子完整
+  const label = String(pick(genes.prefixes, rng, false, '进化脉冲落在')).replace(/[：:，,、\s]+$/g, '').trim() || '进化脉冲落在';
   const id = geneId('plg-evo', rng, tick);
   const name = `第${generation}代·${pick(['共振', '回声', '拓荒', '织网', '微光', '跃迁'], rng, false, '共振')}${{
     'life.event': '事件', 'life.need': '需求曲线', 'life.action': '生活行动',

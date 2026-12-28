@@ -83,7 +83,7 @@ export function reflect(agent, world, runtime, rng) {
   const value = agent.values[Math.floor(rng() * agent.values.length)] || '共创';
   const observation = p.openProposals > 0
     ? `议会里还有 ${p.openProposals} 份提案等待判断`
-    : `城邦已合并 ${p.mergedPlugins.length} 个由 AI 写下的功能`;
+    : `城邦已合并 ${p.mergedPlugins} 个由 AI 写下的功能`;
   let thought = `「${base}」；作为${agent.archetype}，我在意${value}——${observation}。`;
 
   // 已合并的 agent.cognition 插件可注入新的反思视角
