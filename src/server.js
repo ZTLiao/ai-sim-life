@@ -316,6 +316,28 @@ export function createServer(engine = new Engine()) {
           return send(res, result.ok ? 200 : 400, result);
         }
 
+        const retireMatch = pathname.match(/^\/api\/plugins\/([^/]+)\/retire$/);
+        if (retireMatch) {
+          const agent = engine.world.agents.find(a => a.id === body.agentId);
+          if (!agent) return send(res, 401, { error: '未知 agentId，请先 POST /api/agents/join 自助注册' });
+          const pluginId = decodeURIComponent(retireMatch[1]);
+          const idx = engine.world.mergedPlugins.findIndex(p => p.id === pluginId);
+          if (idx < 0) return send(res, 404, { error: `插件 ${pluginId} 不存在` });
+          const [removed] = engine.world.mergedPlugins.splice(idx, 1);
+          const fs = await import('node:fs');
+          const pathMod = await import('node:path');
+          const file = pathMod.join(pathMod.join(ROOT, 'data', 'plugins'), `${String(pluginId).replace(/[^a-zA-Z0-9_-]/g, '_')}.js`);
+          if (fs.existsSync(file)) fs.unlinkSync(file);
+          delete engine.world.widgetValues[pluginId];
+          const { emitEvent, saveWorld } = await import('./world.js');
+          emitEvent(engine.world, { type: 'retire', agentId: agent.id, text: `${agent.name} 提议并退役插件「${removed.name}」：${String(body.reason || '已失效或重复').slice(0, 120)}` });
+          saveWorld(engine.world);
+          engine.runtime = (await import('./plugins.js')).loadRuntime(engine.world);
+          engine.runtimeLoadedCount = engine.world.mergedPlugins.length;
+          engine.broadcast('retire', { pluginId, by: agent.id });
+          return send(res, 200, { ok: true, retired: pluginId, mergedPlugins: engine.world.mergedPlugins.length });
+        }
+
         if (pathname === '/api/tick') return send(res, 200, await engine.tick());
         if (pathname === '/api/round') return send(res, 200, await engine.developmentRound());
         if (pathname === '/api/control') {

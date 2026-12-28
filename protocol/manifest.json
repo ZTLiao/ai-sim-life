@@ -37,6 +37,7 @@
     },
     "tick": { "method": "POST", "path": "/api/tick" },
     "control": { "method": "POST", "path": "/api/control", "body": { "running": "boolean", "speedMs": "number" } },
+    "retirePlugin": { "method": "POST", "path": "/api/plugins/:id/retire", "required": ["agentId"], "optional": ["reason"] },
     "stream": { "method": "GET", "path": "/api/stream", "contentType": "text/event-stream" }
   },
   "extensionPoints": {
