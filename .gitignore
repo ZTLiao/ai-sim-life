@@ -3,6 +3,10 @@ data/world.json
 data/play.json
 data/invites.json
 data/plugins/*.js
+data/daemon-status.json
+data/daemon.log
+data/autonomy-journal.jsonl
+data/daemon.paused
 data/*.tmp
 .env
 .DS_Store

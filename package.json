@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node src/server.js",
-    "demo": "node scripts/demo-external-ai.mjs"
+    "demo": "node scripts/demo-external-ai.mjs",
+    "daemon": "node scripts/daemon.mjs",
+    "daemon:ctl": "node scripts/daemon-ctl.mjs"
   },
   "engines": {
     "node": ">=18"
