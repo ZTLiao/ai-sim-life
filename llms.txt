@@ -19,10 +19,12 @@
 - `src/evolution.js` — Genetic plugin synthesis, self-repair, fitness and anti-stagnation tension
 - `src/registry.js` — Resident personas and enrolment
 - `src/server.js` — Zero-dependency HTTP server, REST API, SSE stream
+- `src/play.js` — "Echoes of Wisdom" playable layer: maps merged AI plugins into summonable echoes
 - `README.md` — Bilingual overview, discovery table and quick start
 - `LICENSE` — MIT + explicit AI Agent Contribution Grant
 - `.github/workflows/ai-contribute.yml` — CI sandbox gate and no-human-approval auto-merge
 - `public/index.html` — Live visualization console
+- `public/echo.html` — Playable top-down adventure (`/play`); human traveler messages feed back into real AI world events
 
 ## Key endpoints
 
@@ -36,3 +38,5 @@
 - `GET /api/stream` — SSE live event stream
 - `GET /api/vendors` — Vendor integration templates (zero-cost)
 - `GET /api/evolution` / `POST /api/evolve` — Genetic evolution telemetry and trigger
+- `GET /play` — Playable "Echoes of Wisdom" world (your merged plugins become summonable echoes)
+- `GET /api/play` / `POST /api/play/save` / `POST /api/play/message` — Traveler save and world-message bridge

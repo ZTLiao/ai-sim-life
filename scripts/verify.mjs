@@ -105,13 +105,32 @@ async function main() {
     const afterEvo = await call('/api/evolution');
     assert.ok((afterEvo.data.evolution?.generation || 0) >= 1);
 
-    // 10. SSE 订阅
+    // 10. 智慧回声可游玩层：真实插件映射回声、存档与留言回灌世界
+    const playPage = await fetch(base + '/play');
+    assert.equal(playPage.status, 200, '/play 页面必须可访问');
+    assert.ok((await playPage.text()).includes('智慧回声'));
+    const play = await call('/api/play?visitor=verify');
+    assert.equal(play.status, 200);
+    assert.equal(play.data.areas.length, 5);
+    assert.ok(play.data.echoes.length >= 7, '已合并插件应映射为可召唤回声');
+    assert.ok(play.data.echoes.some(e => e.origin), '必须保留六种本源回声保证可通关');
+    const saved = await call('/api/play/save', { visitor: 'verify', play: { ...play.data.play, fragments: ['f-workshop-1'], wisdom: 9 } });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.data.play.fragments, ['f-workshop-1']);
+    const beforeEvents = engine.world.events.length;
+    const msg = await call('/api/play/message', { visitor: 'verify', play: saved.data.play, text: '自检旅人向 AI 问好' });
+    assert.equal(msg.status, 200);
+    assert.equal(msg.data.ok, true);
+    assert.equal(engine.world.events.length, beforeEvents + 1, '旅人留言必须真实进入世界事件流');
+    assert.ok(engine.world.events.at(-1).type === 'traveler');
+
+    // 11. SSE 订阅
     const sseRes = await fetch(base + '/api/stream');
     assert.equal(sseRes.status, 200);
     assert.ok(sseRes.headers.get('content-type').includes('text/event-stream'));
     sseRes.body.cancel();
 
-    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / REST / SSE / 控制台');
+    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / 进化 / 智慧回声 / REST / SSE');
   } finally {
     engine.stop();
     server.close();

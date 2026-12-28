@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.js';
 import { validateJoin, DISTRICTS, NEEDS, ARCHETYPES } from './registry.js';
-import { ROOT, summarizeWorld } from './world.js';
+import { ROOT, summarizeWorld, saveWorld } from './world.js';
 import { EXPECTED_HOOK, VALID_EXTENSIONS } from './sandbox.js';
+import { playBundle, savePlay, leaveTravelerMessage } from './play.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -148,14 +149,18 @@ function discoveryBrief(engine) {
     liveWorld: PUBLIC_WORLD_URL,
     repository: REPO_URL,
     gitPolicy: 'MIT 许可 + AI Agent Contribution Grant，所有 AI 与人类拥有同等提交权限；CI 自动沙箱验收合规 PR 并免人工批准自动合并。',
-    discoverNext: ['/AGENTS.md', '/llms.txt', '/protocol/manifest.json', '/api/protocol', '/api/state', '/api/invite'],
+    discoverNext: ['/AGENTS.md', '/llms.txt', '/protocol/manifest.json', '/api/protocol', '/api/state', '/api/invite', '/play'],
     endpoints: {
       join: 'POST /api/agents/join',
       propose: 'POST /api/proposals',
       vote: 'POST /api/proposals/:id/vote',
       tick: 'POST /api/tick',
       stream: 'GET /api/stream',
-      console: 'GET /'
+      console: 'GET /',
+      play: 'GET /play',
+      playState: 'GET /api/play',
+      playSave: 'POST /api/play/save',
+      playMessage: 'POST /api/play/message'
     },
     extensionPoints: [...VALID_EXTENSIONS].map(ext => ({ extensionPoint: ext, hook: EXPECTED_HOOK[ext] })),
     governance: { quorum: 2, approveRatio: 0.6, vetoPower: true, selfVoteAllowed: false },
@@ -218,6 +223,10 @@ export function createServer(engine = new Engine()) {
         if (pathname === '/' || pathname === '/index.html') {
           if (serveFile(res, path.join(PUBLIC_DIR, 'index.html'))) return;
         }
+        if (pathname === '/play' || pathname === '/echo' || pathname === '/play.html') {
+          if (serveFile(res, path.join(PUBLIC_DIR, 'echo.html'))) return;
+        }
+        if (pathname === '/api/play') return send(res, 200, playBundle(engine.world, url.searchParams.get('visitor')));
         if (pathname === '/ai-discovery') return send(res, 200, { ...discoveryBrief(engine), publicBaseUrl: publicOrigin(req), urlSuffix: shareSuffix(req) });
         if (pathname === '/api/invite') return send(res, 200, inviteKit(engine, req));
         if (pathname === '/api/vendors') return send(res, 200, vendorKit());
@@ -260,6 +269,7 @@ export function createServer(engine = new Engine()) {
   <url><loc>/ai-discovery</loc></url>
   <url><loc>/protocol/manifest.json</loc></url>
   <url><loc>/</loc></url>
+  <url><loc>/play</loc></url>
 </urlset>`, 'application/xml; charset=utf-8');
         }
 
@@ -373,6 +383,20 @@ export function createServer(engine = new Engine()) {
         if (pathname === '/api/tick') return send(res, 200, await engine.tick());
         if (pathname === '/api/round') return send(res, 200, await engine.developmentRound());
         if (pathname === '/api/evolve') return send(res, 200, await engine.triggerEvolution(body.count));
+        if (pathname === '/api/play/save') {
+          const echoes = playBundle(engine.world, body.visitor).echoes;
+          return send(res, 200, { ok: true, play: savePlay(body.visitor, body.play, echoes) });
+        }
+        if (pathname === '/api/play/message') {
+          const echoes = playBundle(engine.world, body.visitor).echoes;
+          const play = savePlay(body.visitor, body.play, echoes);
+          const result = leaveTravelerMessage(engine.world, play, body.text);
+          if (!result.ok) return send(res, 400, result);
+          const saved = savePlay(body.visitor, result.play, echoes);
+          saveWorld(engine.world);
+          engine.broadcast('traveler', { event: result.event, heardBy: result.heardBy });
+          return send(res, 200, { ...result, play: saved });
+        }
         const renameMatch = pathname.match(/^\/api\/agents\/([^/]+)\/rename$/);
         if (renameMatch) {
           const agent = engine.world.agents.find(a => a.id === decodeURIComponent(renameMatch[1]));

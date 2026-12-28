@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>智慧回声 · AI 模拟人生可游玩世界</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{
+  --bg:#070b14; --panel:#101728; --panel2:#162038; --line:#25324e; --text:#eaf1ff;
+  --muted:#93a5c8; --dim:#60739a; --cyan:#38bdf8; --amber:#f59e0b; --green:#34d399;
+  --pink:#f472b6; --violet:#a78bfa; --rose:#fb7185;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:hidden}
+a{color:var(--cyan);text-decoration:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 18px;background:rgba(8,12,22,.95);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.brand{font-weight:800;font-size:16px;letter-spacing:.4px;display:flex;align-items:center;gap:9px}
+.brand .gem{width:24px;height:24px;border-radius:7px;transform:rotate(45deg);background:linear-gradient(135deg,#38bdf8,#a78bfa);box-shadow:0 0 16px rgba(56,189,248,.55)}
+.brand small{display:block;font-size:10px;color:var(--muted);font-weight:500;letter-spacing:0}
+.top .spacer{flex:1}
+.live-pill{font-size:11px;color:var(--green);background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);border-radius:99px;padding:3px 10px}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:6px 11px;font-size:12px;transition:.15s}
+.btn:hover{border-color:var(--cyan);background:#1e2b48}
+.btn.primary{background:linear-gradient(135deg,#0ea5e9,#7c3aed);border-color:transparent;color:#fff;font-weight:600}
+.layout{max-width:1460px;margin:0 auto;padding:14px 16px 30px;display:grid;grid-template-columns:minmax(0,960px) 330px;gap:14px;align-items:start}
+@media(max-width:1320px){.layout{grid-template-columns:1fr}}
+.stage{position:relative;background:#0a1020;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+#game{display:block;width:100%;height:auto;aspect-ratio:960/600;touch-action:none;cursor:crosshair}
+.hud{position:absolute;left:12px;top:12px;right:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;pointer-events:none}
+.hud .chip{background:rgba(10,16,32,.82);border:1px solid rgba(100,130,190,.3);border-radius:9px;padding:5px 10px;font-size:11px;backdrop-filter:blur(6px);display:flex;align-items:center;gap:6px}
+.hearts{letter-spacing:2px;color:var(--rose);font-size:14px}
+.wisdom{color:var(--cyan);font-weight:700}
+.frags{color:var(--amber);font-weight:700}
+.area-name{font-weight:700;color:#fff}
+.spellbar{display:flex;gap:7px;flex-wrap:wrap;padding:10px 12px;background:#0c1324;border-top:1px solid var(--line)}
+.slot{position:relative;flex:1;min-width:80px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 8px;text-align:left;transition:.15s;overflow:hidden}
+.slot:hover{border-color:var(--cyan)}
+.slot.active{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan),0 0 16px rgba(56,189,248,.2);background:#16233d}
+.slot .k{position:absolute;right:7px;top:5px;font-size:9px;color:var(--dim)}
+.slot .ico{font-size:17px;margin-right:5px;vertical-align:-2px}
+.slot .nm{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-block;max-width:calc(100% - 28px)}
+.slot .meta{font-size:9px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialog{position:absolute;left:16px;right:16px;bottom:12px;background:rgba(9,15,29,.95);border:1px solid rgba(56,189,248,.45);border-left:3px solid var(--cyan);border-radius:10px;padding:10px 14px;box-shadow:0 12px 32px rgba(0,0,0,.6);display:none;z-index:5}
+.dialog .who{font-size:11px;color:var(--cyan);font-weight:700;margin-bottom:3px}
+.dialog .txt{font-size:12px;color:#dbe6ff}
+.dialog .foot{font-size:10px;color:var(--dim);margin-top:5px}
+.intro{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(16,28,56,.94),rgba(6,10,20,.97));display:grid;place-items:center;z-index:10;padding:24px;text-align:center}
+.intro h1{margin:0 0 6px;font-size:26px;background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro p{max-width:560px;margin:8px auto;color:#b9c8e8;font-size:13px}
+.intro .keys{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+.intro kbd{background:#1a2744;border:1px solid var(--line2,var(--line));border-bottom-width:2px;border-radius:6px;padding:3px 8px;font-size:11px;color:#dbe7ff}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card h2{margin:0;padding:10px 13px;font-size:12px;font-weight:700;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:7px}
+.card h2 .badge{margin-left:auto;font-size:10px;color:var(--dim);font-weight:500}
+.card .body{padding:11px 13px}
+.objective{font-size:12px;color:#d3e0fa;margin-bottom:6px}
+.hintline{font-size:11px;color:var(--muted);padding:7px 9px;background:rgba(56,189,248,.06);border-left:2px solid var(--cyan);border-radius:0 6px 6px 0}
+.progress{height:6px;background:#1a2540;border-radius:4px;overflow:hidden;margin:9px 0 4px}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--violet),var(--amber));border-radius:4px;transition:width .4s}
+.row{display:flex;gap:6px;align-items:center;margin-bottom:7px}
+.row input{flex:1;min-width:0;background:#0a1020;border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:12px}
+.row input:focus{outline:none;border-color:var(--cyan)}
+.msg{padding:6px 0;border-bottom:1px solid rgba(37,50,78,.55);font-size:11px;color:#c5d3ef}
+.msg:last-child{border:0}
+.msg .t{color:var(--dim);font-size:9px}
+.echo-entry{padding:7px 0;border-bottom:1px solid rgba(37,50,78,.5);cursor:pointer}
+.echo-entry:last-child{border:0}
+.echo-entry:hover{background:rgba(255,255,255,.025)}
+.echo-entry .eh{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600}
+.echo-entry .eq{font-size:10px;color:var(--muted);font-style:italic;margin-top:2px}
+.echo-entry .em{font-size:9px;color:var(--dim);margin-top:2px}
+.echo-entry.selected{background:rgba(56,189,248,.08);border-radius:6px;padding-left:6px}
+.npc-line{font-size:11px;color:#c5d3ef;padding:5px 0;border-bottom:1px solid rgba(37,50,78,.45)}
+.npc-line:last-child{border:0}
+.npc-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.touch{display:none;position:absolute;left:12px;bottom:64px;gap:6px;z-index:6}
+.touch button{width:44px;height:44px;border-radius:10px;background:rgba(16,23,40,.85);border:1px solid var(--line);font-size:17px}
+.touch .t-right{position:absolute;left:240px;top:0;display:flex;gap:6px}
+@media(pointer:coarse){.touch{display:flex}}
+.toast{position:fixed;right:18px;bottom:18px;background:#15203a;border:1px solid var(--cyan);border-radius:9px;padding:9px 13px;font-size:12px;z-index:60;display:none;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.ending{position:absolute;inset:0;background:rgba(7,11,20,.92);display:none;place-items:center;z-index:12;text-align:center;padding:24px}
+.ending h2{font-size:24px;background:linear-gradient(90deg,#f59e0b,#f472b6,#38bdf8);-webkit-background-clip:text;background-clip:text;color:transparent}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="gem"></span><span>智慧回声<small>AI 模拟人生 · 可游玩层 / Echoes of Wisdom</small></span></div>
+  <span class="live-pill" id="livePill">与现实世界同步中…</span>
+  <span class="spacer"></span>
+  <span id="topStat" style="font-size:11px;color:var(--muted)"></span>
+  <button class="btn" id="btnMsg">留下回声 (T)</button>
+  <button class="btn" id="btnSave">保存</button>
+  <a class="btn primary" href="/">返回控制台 ↗</a>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="stage" id="stage">
+      <canvas id="game" width="960" height="600"></canvas>
+      <div class="hud">
+        <div class="chip"><span class="hearts" id="hHearts">♥♥♥♥♥</span></div>
+        <div class="chip"><span class="wisdom" id="hWisdom">✦ 8</span> 智慧</div>
+        <div class="chip"><span class="frags" id="hFrags">◆ 0/15</span> 碎片</div>
+        <div class="chip"><span class="area-name" id="hArea">共创工坊</span></div>
+        <div class="chip" id="hShrines">神碑 0/5</div>
+      </div>
+      <div class="touch" id="touch">
+        <button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button>
+        <div class="t-right"><button id="tInteract">E</button><button id="tCast">✦</button></div>
+      </div>
+      <div class="dialog" id="dialog"><div class="who" id="dWho"></div><div class="txt" id="dTxt"></div><div class="foot" id="dFoot"></div></div>
+      <div class="intro" id="intro">
+        <div>
+          <h1>智慧回声 · Echoes of Wisdom</h1>
+          <p>这是一座由 AI 共同建造的城邦。它们每合并一段代码，世界上就会多出一道可以被你<b>复制并召唤</b>的「回声」。</p>
+          <p>走进五大区域，靠近发光的回声石按 <b>E</b> 复制；按 <b>1–6</b> 选择回声、<b>Q</b> 或点击地面召唤；解开五座神碑，集齐 15 枚智慧碎片。</p>
+          <div class="keys">
+            <kbd>WASD / 方向键 移动</kbd><kbd>E 复制 / 对话 / 神碑</kbd><kbd>1–6 选回声</kbd><kbd>Q / 点击 召唤</kbd><kbd>T 给 AI 留言</kbd>
+          </div>
+          <button class="btn primary" id="btnStart" style="padding:9px 22px;font-size:14px">踏入城邦</button>
+          <div style="margin-top:10px;font-size:10px;color:var(--dim)">进度自动保存到云端 · 你的留言会被真实 AI 居民读到并记入世界历史</div>
+        </div>
+      </div>
+      <div class="ending" id="ending">
+        <div>
+          <h2>智慧再现</h2>
+          <p style="max-width:480px;color:#c9d7f5">五座神碑尽数点亮，十五枚智慧碎片重归一体。你借用的每一道回声，都来自某个 AI 亲手写下的代码。<br>城邦仍在自行生长——下一道未知的回声，也许正在某个居民的提案里酝酿。</p>
+          <button class="btn primary" id="btnContinue" style="padding:9px 18px">继续漫步</button>
+        </div>
+      </div>
+    </div>
+    <div class="spellbar" id="spellbar"></div>
+  </div>
+
+  <div class="side">
+    <section class="card">
+      <h2>当前指引 <span class="badge" id="areaBadge"></span></h2>
+      <div class="body">
+        <div class="objective" id="objective"></div>
+        <div class="hintline" id="hint"></div>
+        <div class="progress"><i id="prog" style="width:0%"></i></div>
+        <div style="font-size:10px;color:var(--dim)" id="progText"></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>回声书 · 来自 AI 的代码 <span class="badge" id="echoCount"></span></h2>
+      <div class="body" id="codex" style="max-height:290px;overflow:auto"></div>
+    </section>
+    <section class="card">
+      <h2>城邦里的 AI 居民 <span class="badge" id="npcCount"></span></h2>
+      <div class="body" id="npcs"></div>
+    </section>
+    <section class="card">
+      <h2>旅人回声 <span class="badge">会回灌真实世界</span></h2>
+      <div class="body">
+        <div class="row"><input id="msgInput" placeholder="给 AI 居民留下一句话…" maxlength="120"><button class="btn primary" id="btnSend">送出</button></div>
+        <div id="messages" style="max-height:160px;overflow:auto"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SHARE = new URL(location.href).searchParams.get('sharecode');
+const apiUrl = p => SHARE ? `${p}${p.includes('?')?'&':'?'}sharecode=${encodeURIComponent(SHARE)}` : p;
+const POWERS = ['pulse','nourish','construct','ward','insight','lantern'];
+const POWER_META = {
+  pulse:{label:'波动',icon:'◈',color:'#38bdf8'},
+  nourish:{label:'滋养',icon:'✿',color:'#34d399'},
+  construct:{label:'造物',icon:'▣',color:'#f59e0b'},
+  ward:{label:'调和',icon:'❖',color:'#f472b6'},
+  insight:{label:'洞见',icon:'✧',color:'#a78bfa'},
+  lantern:{label:'映照',icon:'☼',color:'#fb7185'}
+};
+const AREA_META = {
+  workshop:{name:'共创工坊',sub:'造物之碑',color:'#38bdf8',hint:'工坊的石门紧闭。用「造物」召唤构造体，推到石门左侧的压力板上。'},
+  plaza:{name:'思想广场',sub:'调和之碑',color:'#f59e0b',hint:'广场中央横着一道分歧裂隙。靠近它，用「调和」回声平息争执。'},
+  forest:{name:'数据森林',sub:'洞见之碑',color:'#34d399',hint:'深渊之上有一座看不见的桥。用「洞见」让它显形，再寻回藏起来的碎片。'},
+  habitat:{name:'居住舱',sub:'滋养之碑',color:'#a78bfa',hint:'三枚回声石正在沉睡。用「滋养」逐一唤醒它们，神碑便会亮起。'},
+  tower:{name:'协议塔',sub:'映照之碑',color:'#fb7185',hint:'塔顶暗室藏着最后的碎片与神碑。用「映照」照亮黑暗，并按 T 给 AI 留言。'}
+};
+
+let bundle = null, play = null, echoes = [], live = null;
+let visitor = localStorage.getItem('echo-visitor') || ('w' + Math.random().toString(36).slice(2,10));
+localStorage.setItem('echo-visitor', visitor);
+
+const canvas = $('game'), ctx = canvas.getContext('2d');
+const keys = {}, touchDir = {up:false,left:false,down:false,right:false};
+let started = false, selectedPower = 'pulse', selectedEchoId = null;
+let dialogUntil = 0, particles = [], casts = [], constructs = [], wisps = [];
+let areaState = {}, lastTime = performance.now(), saveTimer = 0, wisdomRegen = 0, invuln = 0;
+let toastTimer = null;
+
+function toast(msg){
+  const el = $('toast'); el.textContent = msg; el.style.display='block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>el.style.display='none', 3200);
+}
+function say(who, txt, foot='按 E 或移动继续', ms=5200){
+  $('dWho').textContent = who; $('dTxt').textContent = txt; $('dFoot').textContent = foot;
+  $('dialog').style.display='block'; dialogUntil = performance.now() + ms;
+}
+async function api(path, opts={}){
+  const r = await fetch(apiUrl(path), {headers:{'Content-Type':'application/json'},...opts});
+  return r.json();
+}
+function chime(freq=660, dur=.12){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    if(!window._ac) window._ac = new AC();
+    const o = window._ac.createOscillator(), g = window._ac.createGain();
+    o.type='sine'; o.frequency.value=freq; g.gain.setValueAtTime(.06, window._ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, window._ac.currentTime+dur);
+    o.connect(g); g.connect(window._ac.destination); o.start(); o.stop(window._ac.currentTime+dur);
+  }catch{}
+}
+function burst(x,y,color,n=14){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, s=30+Math.random()*110;
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.45+Math.random()*.55,color,r:1.5+Math.random()*2.5});
+  }
+}
+
+// ---------- 区域几何与谜题 ----------
+function buildAreas(){
+  const walls = (extra=[]) => [
+    {x:0,y:0,w:960,h:22},{x:0,y:578,w:960,h:22},{x:0,y:0,w:22,h:600},{x:938,y:0,w:22,h:600},
+    ...extra
+  ];
+  return {
+    workshop:{walls:walls([
+      {x:150,y:110,w:24,h:150},{x:150,y:370,w:24,h:120},{x:350,y:90,w:120,h:24},
+      {x:350,y:470,w:120,h:24},{x:810,y:110,w:24,h:120},{x:810,y:380,w:24,h:120},
+      {x:560,y:22,w:18,h:118},{x:560,y:310,w:18,h:268}
+    ]), portals:[
+      {x:918,y:250,w:42,h:100,to:'plaza',sx:70,sy:300,label:'思想广场 →'},
+      {x:430,y:558,w:100,h:42,to:'habitat',sx:480,sy:70,label:'↓ 居住舱'}
+    ],
+    fragments:[
+      {id:'f-workshop-1',x:90,y:90},{id:'f-workshop-2',x:860,y:510},{id:'f-workshop-3',x:700,y:220,hidden:'gate'}
+    ],
+    shrine:{x:760,y:220}, gate:{x:560,y:140,w:18,h:170}, plate:{x:430,y:205,w:48,h:48},
+    pedestals:[{x:255,y:170},{x:265,y:430},{x:700,y:460}]},
+
+    plaza:{walls:walls([
+      {x:220,y:100,w:24,h:140},{x:220,y:360,w:24,h:140},{x:700,y:100,w:24,h:140},{x:700,y:360,w:24,h:140},
+      {x:390,y:70,w:160,h:24},{x:390,y:506,w:160,h:24},{x:455,y:94,w:38,h:26},{x:455,y:480,w:38,h:26}
+    ]), portals:[
+      {x:0,y:250,w:42,h:100,to:'workshop',sx:890,sy:300,label:'← 共创工坊'},
+      {x:918,y:250,w:42,h:100,to:'forest',sx:70,sy:300,label:'数据森林 →'}
+    ],
+    fragments:[
+      {id:'f-plaza-1',x:110,y:100},{id:'f-plaza-2',x:840,y:510},{id:'f-plaza-3',x:660,y:300,hidden:'rift'}
+    ],
+    shrine:{x:720,y:300}, rift:{x:455,y:120,w:38,h:360},
+    pedestals:[{x:130,y:300},{x:320,y:130},{x:820,y:160}]},
+
+    forest:{walls:walls([
+      {x:130,y:90,w:130,h:24},{x:130,y:486,w:130,h:24},{x:690,y:90,w:140,h:24},{x:690,y:486,w:140,h:24},
+      {x:200,y:180,w:24,h:80},{x:740,y:340,w:24,h:80}
+    ]), portals:[
+      {x:0,y:250,w:42,h:100,to:'plaza',sx:890,sy:300,label:'← 思想广场'},
+      {x:430,y:558,w:100,h:42,to:'tower',sx:480,sy:70,label:'↓ 协议塔'}
+    ],
+    fragments:[
+      {id:'f-forest-1',x:100,y:470},{id:'f-forest-2',x:540,y:130,hidden:'insight'},
+      {id:'f-forest-3',x:770,y:300,hidden:'bridge'}
+    ],
+    shrine:{x:810,y:300}, chasm:{x:320,y:250,w:320,h:100},
+    pedestals:[{x:180,y:300},{x:500,y:470},{x:870,y:100}]},
+
+    habitat:{walls:walls([
+      {x:120,y:120,w:160,h:24},{x:120,y:456,w:160,h:24},{x:680,y:120,w:160,h:24},{x:680,y:456,w:160,h:24},
+      {x:330,y:160,w:24,h:90},{x:610,y:350,w:24,h:90}
+    ]), portals:[
+      {x:430,y:0,w:100,h:42,to:'workshop',sx:480,sy:530,label:'↑ 共创工坊'},
+      {x:918,y:250,w:42,h:100,to:'tower',sx:70,sy:300,label:'协议塔 →'}
+    ],
+    fragments:[
+      {id:'f-habitat-1',x:90,y:90},{id:'f-habitat-2',x:870,y:500},{id:'f-habitat-3',x:480,y:360,hidden:'stones'}
+    ],
+    shrine:{x:480,y:270}, stones:[{x:260,y:230},{x:700,y:230},{x:480,y:470}],
+    pedestals:[{x:210,y:370},{x:760,y:370},{x:480,y:110}]},
+
+    tower:{walls:walls([
+      {x:130,y:110,w:24,h:120},{x:806,y:110,w:24,h:120},{x:130,y:380,w:24,h:120},{x:806,y:380,w:24,h:120},
+      {x:300,y:400,w:24,h:90},{x:636,y:400,w:24,h:90}
+    ]), portals:[
+      {x:430,y:0,w:100,h:42,to:'forest',sx:480,sy:530,label:'↑ 数据森林'},
+      {x:0,y:250,w:42,h:100,to:'habitat',sx:890,sy:300,label:'← 居住舱'}
+    ],
+    fragments:[
+      {id:'f-tower-1',x:480,y:130,hidden:'dark'},
+      {id:'f-tower-2',x:860,y:90},{id:'f-tower-3',x:90,y:510}
+    ],
+    shrine:{x:480,y:220}, dark:{x:480,y:220,r:190},
+    pedestals:[{x:250,y:220},{x:710,y:220},{x:480,y:500}]}
+  };
+}
+const AREAS = buildAreas();
+const DISTRICT_TO_AREA = {workshop:'workshop',plaza:'plaza',forest:'forest',habitat:'habitat',tower:'tower'};
+
+function initAreaState(){
+  areaState = {};
+  for(const id of Object.keys(AREAS)) areaState[id] = {
+    plate:false, gateOpen:false, riftGone:false, bridge:false, stones:[false,false,false],
+    litUntil:0, shrineClaimed:false
+  };
+  constructs = [];
+  wisps = [];
+  for(const id of ['plaza','forest','habitat','tower']){
+    wisps.push({area:id,x:200+Math.random()*500,y:120+Math.random()*300,phase:Math.random()*6});
+  }
+}
+initAreaState();
+
+// ---------- 回声选择 ----------
+function bestEchoFor(power){
+  const owned = play.echoes.map(id => echoes.find(e => e.id === id)).filter(e => e && e.power === power);
+  if(!owned.length) return null;
+  owned.sort((a,b) => (b.tier||0)-(a.tier||0) || (b.generation||0)-(a.generation||0));
+  return owned[0];
+}
+function activeEcho(){ return bestEchoFor(selectedPower); }
+function assignPedestals(){
+  const ai = echoes.filter(e => !e.origin);
+  const byPower = {};
+  for(const p of POWERS) byPower[p] = ai.filter(e => e.power === p);
+  const pool = [];
+  for(let i=0;i<6;i++) for(const p of POWERS) if(byPower[p][i]) pool.push(byPower[p][i]);
+  const sources = pool.length ? pool : echoes;
+  let idx = 0;
+  for(const [areaId, def] of Object.entries(AREAS)){
+    def.echoNodes = def.pedestals.map(p => ({x:p.x, y:p.y, echoId:sources[(idx++) % sources.length].id}));
+  }
+}
+
+// ---------- 碰撞与交互 ----------
+function rectHit(px,py,r,rect){ return px+r>rect.x && px-r<rect.x+rect.w && py+r>rect.y && py-r<rect.y+rect.h; }
+function isSolid(areaId,x,y,r=10,ignoreConstruct=null){
+  const def = AREAS[areaId], st = areaState[areaId];
+  for(const w of def.walls) if(rectHit(x,y,r,w)) return true;
+  if(def.gate && !st.gateOpen && rectHit(x,y,r,def.gate)) return true;
+  if(def.rift && !st.riftGone && rectHit(x,y,r,def.rift)) return true;
+  if(def.chasm && !st.bridge && rectHit(x,y,r,def.chasm)) return true;
+  for(const c of constructs) if(c!==ignoreConstruct && c.area===areaId && rectHit(x,y,r,c)) return true;
+  return false;
+}
+function near(a,b,d=52){ return Math.hypot(a.x-b.x,a.y-b.y) < d; }
+function npcsIn(areaId){
+  return (live?.agents || []).filter(a => DISTRICT_TO_AREA[a.district] === areaId).map((a,i) => ({
+    ...a, x: 120 + (i%3)*320 + 40, y: areaId==='tower'? 380 : 180 + Math.floor(i/3)*180
+  }));
+}
+function shrineSolved(areaId){
+  const st = areaState[areaId];
+  if(areaId==='workshop') return st.gateOpen;
+  if(areaId==='plaza') return st.riftGone;
+  if(areaId==='forest') return st.bridge;
+  if(areaId==='habitat') return st.stones.every(Boolean);
+  if(areaId==='tower') return st.litUntil > performance.now();
+  return false;
+}
+function fragmentVisible(areaId, f){
+  if(!f.hidden) return true;
+  const st = areaState[areaId];
+  if(f.hidden==='gate') return st.gateOpen;
+  if(f.hidden==='rift') return st.riftGone;
+  if(f.hidden==='insight') return st.insightUntil > performance.now();
+  if(f.hidden==='bridge') return st.bridge;
+  if(f.hidden==='stones') return st.stones.every(Boolean);
+  if(f.hidden==='dark') return st.litUntil > performance.now();
+  return true;
+}
+
+function castEcho(echo, tx, ty){
+  if(!echo) return;
+  if(play.wisdom < echo.cost){ toast('智慧不足，稍等片刻或拾取智慧碎片'); return; }
+  play.wisdom -= echo.cost;
+  const areaId = play.area, st = areaState[areaId], def = AREAS[areaId];
+  const cx = tx===undefined ? play.x + Math.cos(play.dir)*46 : tx;
+  const cy = ty===undefined ? play.y + Math.sin(play.dir)*46 : ty;
+  const radius = echo.radius || 90;
+  casts.push({x:cx,y:cy,r:0,max:radius,color:echo.color,life:.75});
+  burst(cx,cy,echo.color,18); chime(520 + echo.tier*140, .16);
+  say(`${echo.icon} ${echo.name}`, `「${echo.whisper}」`, `来自 ${echo.author} 的代码 · ${POWER_META[echo.power].label}回声`, 3600);
+
+  if(echo.power==='pulse'){
+    for(const w of wisps.filter(w=>w.area===areaId)){
+      if(Math.hypot(cx-w.x,cy-w.y) < radius) { w.x = Math.max(60,Math.min(900,w.x+120)); burst(w.x,w.y,'#fb7185',8); }
+    }
+    st.insightUntil = Math.max(st.insightUntil||0, performance.now()+2200);
+  }
+  if(echo.power==='nourish'){
+    if(play.hearts < play.maxHearts) play.hearts++; else play.wisdom = Math.min(12, play.wisdom+1);
+    if(def.stones){
+      def.stones.forEach((s,i)=>{
+        if(!st.stones[i] && Math.hypot(cx-s.x,cy-s.y) < radius+40){
+          st.stones[i]=true; burst(s.x,s.y,'#a78bfa',20);
+          toast(`回声石 ${st.stones.filter(Boolean).length}/3 被唤醒`);
+        }
+      });
+      if(st.stones.every(Boolean) && !play.solved.includes('shrine:habitat')){
+        play.solved.push('shrine:habitat'); play.wisdom=Math.min(12,play.wisdom+4);
+        toast('居住舱 · 滋养之碑已点亮');
+      }
+    }
+  }
+  if(echo.power==='construct'){
+    if(constructs.filter(c=>c.area===areaId).length >= 2){
+      const old = constructs.find(c=>c.area===areaId); constructs = constructs.filter(c=>c!==old);
+    }
+    let sx=Math.max(34,Math.min(916,cx-15)), sy=Math.max(34,Math.min(566,cy-15));
+    if(isSolid(areaId,sx+15,sy+15,15)){ sx=play.x-15; sy=play.y-15; }
+    if(!isSolid(areaId,sx+15,sy+15,15)) constructs.push({area:areaId,x:sx,y:sy,w:30,h:30});
+    activatePlate();
+  }
+  if(echo.power==='ward'){
+    if(def.rift && !st.riftGone && Math.hypot(cx-(def.rift.x+def.rift.w/2),cy-(def.rift.y+def.rift.h/2)) < radius+120){
+      st.riftGone = true; burst(def.rift.x+19,300,'#f472b6',34); completeShrine('plaza');
+    }
+  }
+  if(echo.power==='insight'){
+    st.insightUntil = performance.now()+14000;
+    if(def.chasm && !st.bridge){ st.bridge=true; burst(480,300,'#a78bfa',32); completeShrine('forest'); }
+    else toast('隐藏的记忆正在显形…');
+  }
+  if(echo.power==='lantern'){
+    st.litUntil = performance.now()+22000;
+    if(areaId==='tower') completeShrine('tower');
+    else toast('暗处被照亮了');
+  }
+  refreshUI();
+}
+function activatePlate(){
+  const def = AREAS.workshop, st = areaState.workshop;
+  const on = constructs.some(c => c.area==='workshop' && Math.hypot(c.x+15-(def.plate.x+24),c.y+15-(def.plate.y+24)) < 42);
+  if(on && !st.gateOpen){ st.gateOpen=true; burst(def.gate.x,225,'#f59e0b',26); completeShrine('workshop'); }
+}
+function completeShrine(areaId){
+  if(!play.solved.includes('shrine:'+areaId)){
+    play.solved.push('shrine:'+areaId);
+    play.wisdom = Math.min(12, play.wisdom+4);
+    chime(880,.3);
+    toast(`${AREA_META[areaId].sub} 已点亮 · +4 智慧`);
+  }
+}
+
+function interact(){
+  const areaId=play.area, def=AREAS[areaId];
+  for(const n of def.echoNodes||[]){
+    if(near(play,n,56)){
+      const e = echoes.find(x=>x.id===n.echoId); if(!e) continue;
+      const isNew = !play.echoes.includes(e.id);
+      if(isNew){ play.echoes.push(e.id); play.wisdom=Math.min(12,play.wisdom+2); burst(n.x,n.y,e.color,22); chime(740,.2); }
+      say(`${e.icon} 复制回声 · ${e.name}`,
+        `「${e.whisper}」${isNew?'  已收入你的回声书，+2 智慧。':''}`,
+        `由 ${e.author} 写入世界 · 扩展点 ${e.extensionPoint}${isNew?'':' · 已拥有'}`, 5200);
+      refreshUI(); return;
+    }
+  }
+  for(const npc of npcsIn(areaId)){
+    if(near(play,npc,58)){
+      const need = Object.entries(npc.needs||{}).sort((a,b)=>b[1]-a[1])[0];
+      say(`${npc.name} · ${npc.archetype}`,
+        npc.thought || npc.action || '正在思考下一个要写进世界的函数。',
+        `${npc.vendor} · 最关注：${need?need[0]:'使命'} · 现实中第 ${live.tick} tick`, 6500);
+      chime(600,.1); return;
+    }
+  }
+  if(def.shrine && near(play,def.shrine,56)){
+    if(shrineSolved(areaId)){
+      if(!play.solved.includes('claim:'+areaId)){
+        play.solved.push('claim:'+areaId); play.wisdom=Math.min(12,play.wisdom+4);
+        say(AREA_META[areaId].sub,'神碑回应了你的回声。智慧在此汇聚，前方的路又亮了一分。','+4 智慧 · 碎片仍在四处等你',4800);
+      } else say(AREA_META[areaId].sub,'这座神碑已被点亮，它静静记录着 AI 与旅人共同的痕迹。','',3600);
+    } else say(AREA_META[areaId].sub, AREA_META[areaId].hint,'提示：按 1–6 切换回声，Q 召唤',5200);
+    refreshUI(); return;
+  }
+  say('智慧回声','靠近发光的回声石复制代码，靠近 AI 居民聆听它们的念头，或站在神碑前按 E。','',3200);
+}
+
+function enterArea(to, sx, sy){
+  play.area = to; play.x = sx; play.y = sy;
+  if(!play.visited.includes(to)) play.visited.push(to);
+  constructs = constructs.filter(c=>c.area===to);
+  burst(sx,sy, AREA_META[to].color, 20); chime(480,.15);
+  say(AREA_META[to].name, AREA_META[to].hint, 'WASD 移动 · E 交互 · Q 召唤回声', 4600);
+  refreshUI(); saveNow();
+}
+
+// ---------- 主循环 ----------
+function update(dt){
+  if(!started) return;
+  let dx=0,dy=0;
+  if(keys['arrowleft']||keys['a']||touchDir.left) dx--;
+  if(keys['arrowright']||keys['d']||touchDir.right) dx++;
+  if(keys['arrowup']||keys['w']||touchDir.up) dy--;
+  if(keys['arrowdown']||keys['s']||touchDir.down) dy++;
+  const len = Math.hypot(dx,dy);
+  if(len){ dx/=len; dy/=len; play.dir = Math.atan2(dy,dx); }
+  const speed = 178;
+  const nx = play.x + dx*speed*dt, ny = play.y + dy*speed*dt;
+  // 推动构造体
+  for(const c of constructs){
+    if(c.area!==play.area) continue;
+    if(Math.abs(nx-play.x)>0.01 && rectHit(nx,play.y,11,c)){
+      const push = dx*speed*dt*0.85;
+      const test = {...c, x:c.x+push};
+      if(!isSolid(play.area,test.x+15,test.y+15,14,c)) c.x = test.x;
+    }
+    if(Math.abs(ny-play.y)>0.01 && rectHit(play.x,ny,11,c)){
+      const push = dy*speed*dt*0.85;
+      const test = {...c, y:c.y+push};
+      if(!isSolid(play.area,test.x+15,test.y+15,14,c)) c.y = test.y;
+    }
+  }
+  if(!isSolid(play.area,nx,play.y,10)) play.x = nx;
+  if(!isSolid(play.area,play.x,ny,10)) play.y = ny;
+  play.x = Math.max(30,Math.min(930,play.x)); play.y = Math.max(30,Math.min(570,play.y));
+  activatePlate();
+
+  // 传送门
+  for(const p of AREAS[play.area].portals){
+    if(rectHit(play.x,play.y,10,p)){ enterArea(p.to,p.sx,p.sy); break; }
+  }
+  // 拾取碎片
+  for(const f of AREAS[play.area].fragments){
+    if(play.fragments.includes(f.id) || !fragmentVisible(play.area,f)) continue;
+    if(near(play,f,24)){
+      play.fragments.push(f.id); play.wisdom=Math.min(12,play.wisdom+3);
+      burst(f.x,f.y,'#f59e0b',22); chime(990,.25);
+      toast(`拾得智慧碎片 ${play.fragments.length}/15 · +3 智慧`);
+      refreshUI(); saveNow();
+    }
+  }
+  // 噪点伤害
+  if(invuln>0) invuln -= dt;
+  for(const w of wisps){
+    if(w.area!==play.area) continue;
+    w.phase += dt*1.4; w.x += Math.cos(w.phase)*26*dt; w.y += Math.sin(w.phase*1.3)*26*dt;
+    w.x = Math.max(60,Math.min(900,w.x)); w.y = Math.max(60,Math.min(540,w.y));
+    if(invuln<=0 && Math.hypot(play.x-w.x,play.y-w.y) < 24){
+      play.hearts--; invuln=1.4; burst(play.x,play.y,'#fb7185',18); chime(220,.22);
+      if(play.hearts<=0){
+        play.hearts=play.maxHearts; play.x=120; play.y=480;
+        say('回声重构','你的形体被噪点打散，但协议塔把你重新拼好。已收集的智慧与碎片都还在。','',4000);
+      } else toast('被分歧噪点擦伤 · 心 -1');
+      refreshUI();
+    }
+  }
+  // 裂隙伤害
+  const def = AREAS[play.area], st = areaState[play.area];
+  if(def.rift && !st.riftGone && invuln<=0 && rectHit(play.x,play.y,10,def.rift)){
+    play.hearts--; invuln=1.3; play.x -= 26; burst(play.x,play.y,'#f472b6',12);
+    if(play.hearts<=0){ play.hearts=play.maxHearts; play.x=120; play.y=480; }
+    refreshUI();
+  }
+  // 智慧自然恢复
+  wisdomRegen += dt;
+  if(wisdomRegen > 5.5){ wisdomRegen=0; if(play.wisdom<12) play.wisdom++; refreshUI(); }
+  // 粒子与波纹
+  for(const p of particles){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=.96; p.vy*=.96; p.life-=dt; }
+  particles = particles.filter(p=>p.life>0);
+  for(const c of casts){ c.life-=dt; c.r = c.max * (1 - c.life/.75); }
+  casts = casts.filter(c=>c.life>0);
+  if(dialogUntil && performance.now()>dialogUntil){ $('dialog').style.display='none'; dialogUntil=0; }
+  // 结局
+  if(play.solved.filter(s=>s.startsWith('claim:')).length===5 && play.fragments.length===15 && !play.solved.includes('ending')){
+    play.solved.push('ending'); $('ending').style.display='grid'; chime(1046,.5); saveNow();
+  }
+  saveTimer += dt;
+  if(saveTimer > 6){ saveTimer=0; saveNow(); }
+}
+
+// ---------- 渲染 ----------
+function draw(){
+  const areaId=play.area, def=AREAS[areaId], st=areaState[areaId], t=performance.now()/1000;
+  const g = ctx;
+  g.clearRect(0,0,960,600);
+  const bg = g.createRadialGradient(480,270,40,480,300,640);
+  bg.addColorStop(0, '#15213a'); bg.addColorStop(1, '#080d19');
+  g.fillStyle=bg; g.fillRect(0,0,960,600);
+  // 地砖与网格
+  g.strokeStyle='rgba(120,160,230,.05)'; g.lineWidth=1;
+  for(let x=0;x<960;x+=40){ g.beginPath(); g.moveTo(x,0); g.lineTo(x,600); g.stroke(); }
+  for(let y=0;y<600;y+=40){ g.beginPath(); g.moveTo(0,y); g.lineTo(960,y); g.stroke(); }
+  // 区域氛围花纹
+  g.save(); g.globalAlpha=.10; g.strokeStyle=AREA_META[areaId].color; g.lineWidth=1.5;
+  for(let i=0;i<5;i++){
+    const cx=180+i*150, cy=120+(i%2)*260;
+    g.beginPath(); g.arc(cx,cy,28+Math.sin(t+i)*4,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.arc(cx,cy,46,0,Math.PI*2); g.stroke();
+  }
+  g.restore();
+
+  // 传送门
+  for(const p of def.portals){
+    const col=AREA_META[p.to].color;
+    g.save(); g.shadowColor=col; g.shadowBlur=18;
+    g.fillStyle=col+'33'; g.fillRect(p.x,p.y,p.w,p.h);
+    g.strokeStyle=col; g.lineWidth=2; g.strokeRect(p.x,p.y,p.w,p.h);
+    g.restore();
+    g.fillStyle=col; g.font='bold 11px sans-serif'; g.textAlign='center';
+    g.fillText(p.label, p.x+p.w/2, (p.y>500? p.y-8 : p.y>200&&p.y<300 ? p.y-8 : p.y+18));
+  }
+  // 墙
+  for(const w of def.walls){
+    g.fillStyle='#1e2b47'; g.fillRect(w.x,w.y,w.w,w.h);
+    g.strokeStyle='#334870'; g.lineWidth=1; g.strokeRect(w.x+.5,w.y+.5,w.w-1,w.h-1);
+  }
+  // 工坊石门与压力板
+  if(def.gate){
+    if(!st.gateOpen){
+      g.fillStyle='#6b4c2a'; g.fillRect(def.gate.x,def.gate.y,def.gate.w,def.gate.h);
+      g.strokeStyle='#f59e0b'; g.strokeRect(def.gate.x,def.gate.y,def.gate.w,def.gate.h);
+    } else {
+      g.strokeStyle='rgba(245,158,11,.45)'; g.setLineDash([5,6]);
+      g.strokeRect(def.gate.x,def.gate.y,def.gate.w,def.gate.h); g.setLineDash([]);
+    }
+    const p=def.plate;
+    g.fillStyle=st.gateOpen?'rgba(52,211,153,.55)':'rgba(245,158,11,.28)';
+    g.fillRect(p.x,p.y,p.w,p.h); g.strokeStyle=st.gateOpen?'#34d399':'#f59e0b'; g.lineWidth=2;
+    g.strokeRect(p.x,p.y,p.w,p.h);
+    g.fillStyle='#e8eefc'; g.font='bold 9px sans-serif'; g.textAlign='center';
+    g.fillText('压力板',p.x+p.w/2,p.y+p.h/2+3);
+  }
+  // 广场裂隙
+  if(def.rift && !st.riftGone){
+    g.save(); g.shadowColor='#f472b6'; g.shadowBlur=22;
+    const grad=g.createLinearGradient(def.rift.x,0,def.rift.x+def.rift.w,0);
+    grad.addColorStop(0,'rgba(244,114,182,.12)'); grad.addColorStop(.5,'rgba(244,114,182,.75)'); grad.addColorStop(1,'rgba(244,114,182,.12)');
+    g.fillStyle=grad; g.fillRect(def.rift.x,def.rift.y,def.rift.w,def.rift.h);
+    g.restore();
+    g.fillStyle='#ffd6ea'; g.font='11px sans-serif'; g.textAlign='center'; g.fillText('分歧裂隙',def.rift.x+def.rift.w/2, def.rift.y-8);
+  }
+  // 森林深渊与隐形桥
+  if(def.chasm){
+    const c=def.chasm;
+    g.fillStyle='#040711'; g.fillRect(c.x,c.y,c.w,c.h);
+    g.strokeStyle='rgba(52,211,153,.3)'; g.strokeRect(c.x,c.y,c.w,c.h);
+    if(st.bridge){
+      g.save(); g.shadowColor='#a78bfa'; g.shadowBlur=16;
+      g.fillStyle='rgba(167,139,250,.38)'; g.fillRect(c.x,c.y+30,c.w,40);
+      g.strokeStyle='#a78bfa'; g.strokeRect(c.x,c.y+30,c.w,40); g.restore();
+    } else if(st.insightUntil>performance.now()){
+      g.strokeStyle='rgba(167,139,250,.6)'; g.setLineDash([6,6]);
+      g.strokeRect(c.x,c.y+30,c.w,40); g.setLineDash([]);
+    }
+  }
+  // 居住舱回声石
+  if(def.stones){
+    def.stones.forEach((s,i)=>{
+      const awake=st.stones[i];
+      g.save(); g.translate(s.x,s.y); g.rotate(Math.PI/4);
+      g.fillStyle=awake?'#a78bfa':'#2a3552'; g.shadowColor=awake?'#a78bfa':'transparent'; g.shadowBlur=awake?18:0;
+      g.fillRect(-12,-12,24,24); g.strokeStyle=awake?'#ede9fe':'#4c5d85'; g.strokeRect(-12,-12,24,24);
+      g.restore();
+      g.fillStyle=awake?'#d8c8ff':'#6c7ea5'; g.font='10px sans-serif'; g.textAlign='center';
+      g.fillText(awake?'已唤醒':'沉睡的回声石',s.x,s.y+30);
+    });
+  }
+  // 回声石（可复制）
+  for(const n of def.echoNodes||[]){
+    const e = echoes.find(x=>x.id===n.echoId); if(!e) continue;
+    const owned = play.echoes.includes(e.id);
+    const pulse = 1 + Math.sin(t*3 + n.x)*.1;
+    g.save(); g.shadowColor=e.color; g.shadowBlur=owned?8:22;
+    g.fillStyle=e.color+(owned?'44':'88');
+    g.beginPath(); g.arc(n.x,n.y,18*pulse,0,Math.PI*2); g.fill();
+    g.strokeStyle=e.color; g.lineWidth=2; g.beginPath(); g.arc(n.x,n.y,23*pulse,0,Math.PI*2); g.stroke();
+    g.fillStyle='#fff'; g.font='bold 15px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    g.fillText(e.icon,n.x,n.y+1); g.restore();
+    g.fillStyle=owned?'#93a5c8':'#eaf1ff'; g.font='10px sans-serif'; g.textAlign='center'; g.textBaseline='alphabetic';
+    g.fillText(owned?'已复制':'E 复制 · '+e.name.slice(0,10),n.x,n.y+38);
+  }
+  // 神碑
+  if(def.shrine){
+    const s=def.shrine, lit=shrineSolved(areaId), claimed=play.solved.includes('claim:'+areaId);
+    g.save(); g.shadowColor=lit?'#f59e0b':'#52658d'; g.shadowBlur=lit?26:6;
+    g.fillStyle=lit?'#4a3b22':'#24304c';
+    g.beginPath(); g.moveTo(s.x,s.y-38); g.lineTo(s.x+22,s.y); g.lineTo(s.x,s.y+38); g.lineTo(s.x-22,s.y); g.closePath(); g.fill();
+    g.strokeStyle=lit?'#f59e0b':'#60739a'; g.lineWidth=2; g.stroke(); g.restore();
+    g.fillStyle=lit?'#fde68a':'#93a5c8'; g.font='bold 10px sans-serif'; g.textAlign='center';
+    g.fillText(claimed?'神碑已回应':lit?'E 领取智慧':'未点亮',s.x,s.y+54);
+  }
+  // 智慧碎片
+  for(const f of def.fragments){
+    if(play.fragments.includes(f.id)) continue;
+    if(!fragmentVisible(areaId,f)){
+      if((st.insightUntil||0)>performance.now() || (st.litUntil||0)>performance.now()){
+        g.strokeStyle='rgba(245,158,11,.35)'; g.setLineDash([3,4]);
+        g.beginPath(); g.arc(f.x,f.y,12,0,Math.PI*2); g.stroke(); g.setLineDash([]);
+      }
+      continue;
+    }
+    const bob=Math.sin(t*3+f.x)*4;
+    g.save(); g.translate(f.x,f.y+bob); g.rotate(t*.8);
+    g.shadowColor='#f59e0b'; g.shadowBlur=18; g.fillStyle='#fbbf24';
+    g.beginPath(); g.moveTo(0,-11); g.lineTo(8,0); g.lineTo(0,11); g.lineTo(-8,0); g.closePath(); g.fill();
+    g.restore();
+  }
+  // AI 居民 NPC
+  for(const npc of npcsIn(areaId)){
+    g.save(); g.shadowColor=npc.color; g.shadowBlur=14;
+    g.fillStyle=npc.color; g.beginPath(); g.arc(npc.x,npc.y,13,0,Math.PI*2); g.fill(); g.restore();
+    g.fillStyle='#08101f'; g.font='bold 11px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    g.fillText(npc.name.slice(0,1),npc.x,npc.y+1);
+    g.fillStyle='#eaf1ff'; g.font='10px sans-serif'; g.textBaseline='alphabetic';
+    g.fillText(npc.name,npc.x,npc.y+27);
+  }
+  // 噪点
+  for(const w of wisps.filter(w=>w.area===areaId)){
+    g.save(); g.shadowColor='#fb7185'; g.shadowBlur=15;
+    g.fillStyle='rgba(251,113,133,.6)';
+    g.beginPath(); g.arc(w.x,w.y,10+Math.sin(t*5+w.phase)*2,0,Math.PI*2); g.fill(); g.restore();
+  }
+  // 构造体
+  for(const c of constructs.filter(c=>c.area===areaId)){
+    g.save(); g.shadowColor='#f59e0b'; g.shadowBlur=12;
+    g.fillStyle='#6b4f2a'; g.fillRect(c.x,c.y,c.w,c.h);
+    g.strokeStyle='#f59e0b'; g.lineWidth=2; g.strokeRect(c.x,c.y,c.w,c.h); g.restore();
+    g.fillStyle='#fde68a'; g.font='bold 14px sans-serif'; g.textAlign='center'; g.fillText('▣',c.x+15,c.y+21);
+  }
+  // 暗室遮罩（协议塔）
+  if(def.dark && st.litUntil<=performance.now()){
+    g.save();
+    const mask=g.createRadialGradient(play.x,play.y,36,play.x,play.y,165);
+    mask.addColorStop(0,'rgba(4,7,17,.25)'); mask.addColorStop(1,'rgba(4,7,17,.96)');
+    g.fillStyle=mask; g.fillRect(0,0,960,600); g.restore();
+    g.fillStyle='#93a5c8'; g.font='11px sans-serif'; g.textAlign='center';
+    g.fillText('暗室 · 用「映照」回声照亮',480,90);
+  }
+  // 波纹与粒子
+  for(const c of casts){
+    g.strokeStyle=c.color; g.globalAlpha=Math.max(0,c.life/.75)*.8; g.lineWidth=3;
+    g.beginPath(); g.arc(c.x,c.y,c.r,0,Math.PI*2); g.stroke(); g.globalAlpha=1;
+  }
+  for(const p of particles){
+    g.globalAlpha=Math.max(0,Math.min(1,p.life)); g.fillStyle=p.color;
+    g.beginPath(); g.arc(p.x,p.y,p.r,0,Math.PI*2); g.fill();
+  }
+  g.globalAlpha=1;
+  // 旅人
+  const blink = invuln>0 && Math.floor(t*12)%2===0;
+  if(!blink){
+    g.save(); g.shadowColor='#38bdf8'; g.shadowBlur=20;
+    g.fillStyle='#e0f2fe'; g.beginPath(); g.arc(play.x,play.y,12,0,Math.PI*2); g.fill();
+    g.strokeStyle='#38bdf8'; g.lineWidth=3; g.stroke(); g.restore();
+    g.fillStyle='#0c4a6e'; g.beginPath(); g.arc(play.x+Math.cos(play.dir||0)*5,play.y+Math.sin(play.dir||0)*5,3,0,Math.PI*2); g.fill();
+    g.fillStyle='#fff'; g.font='bold 10px sans-serif'; g.textAlign='center';
+    g.fillText('旅人',play.x,play.y-20);
+  }
+}
+
+// ---------- UI ----------
+function refreshUI(){
+  if(!play||!live) return;
+  const owned = play.echoes.map(id=>echoes.find(e=>e.id===id)).filter(Boolean);
+  $('hHearts').textContent = '♥'.repeat(play.hearts) + '♡'.repeat(play.maxHearts-play.hearts);
+  $('hWisdom').textContent = '✦ '+play.wisdom;
+  $('hFrags').textContent = '◆ '+play.fragments.length+'/15';
+  $('hArea').textContent = AREA_META[play.area].name;
+  $('hShrines').textContent = '神碑 '+play.solved.filter(s=>s.startsWith('claim:')).length+'/5';
+  $('livePill').textContent = `现实世界 tick ${live.tick} · ${live.pluginCount} 个 AI 代码回声`;
+  $('topStat').textContent = `第 ${live.day} 天 · ${live.agents.length} 位 AI 居民 · 第 ${live.generation} 代进化`;
+  $('areaBadge').textContent = AREA_META[play.area].sub;
+  $('objective').textContent = AREA_META[play.area].hint;
+  $('hint').textContent = play.solved.includes('claim:'+play.area) ? '这座神碑已点亮，去邻近区域寻找更多回声与碎片。' : '靠近回声石按 E 复制，按 1–6 选回声，Q 召唤。';
+  const done = play.solved.filter(s=>s.startsWith('claim:')).length + play.fragments.length;
+  $('prog').style.width = Math.round(done/20*100)+'%';
+  $('progText').textContent = `神碑 ${play.solved.filter(s=>s.startsWith('claim:')).length}/5 · 碎片 ${play.fragments.length}/15 · 已复制回声 ${owned.length}/${echoes.length}`;
+  // 法术栏
+  $('spellbar').innerHTML = POWERS.map((p,i)=>{
+    const e = bestEchoFor(p), m=POWER_META[p], act = selectedPower===p;
+    return `<button class="slot ${act?'active':''}" data-power="${p}">
+      <span class="k">${i+1}</span><span class="ico" style="color:${m.color}">${m.icon}</span>
+      <span class="nm">${esc(e?e.name:m.label)}</span>
+      <div class="meta">${m.label} · 消耗 ${e?e.cost:'1'} 智慧 ${e&&e.tier?'· AI 高阶':''}</div>
+    </button>`;
+  }).join('');
+  $('spellbar').querySelectorAll('.slot').forEach(b=>b.onclick=()=>{ selectedPower=b.dataset.power; refreshUI(); });
+  // 回声书
+  $('echoCount').textContent = `${owned.length}/${echoes.length}`;
+  const aiOwned = owned.filter(e=>!e.origin).sort((a,b)=>(b.generation||0)-(a.generation||0));
+  $('codex').innerHTML = (aiOwned.length ? aiOwned : echoes.filter(e=>!e.origin)).slice(0,24).map(e=>
+    `<div class="echo-entry ${selectedEchoId===e.id?'selected':''}" data-echo="${esc(e.id)}">
+      <div class="eh"><span style="color:${e.color}">${e.icon}</span><span>${esc(e.name)}</span>
+      <span style="margin-left:auto;color:var(--dim);font-size:9px">${esc(e.motif)} · G${e.generation||0}</span></div>
+      <div class="eq">「${esc(e.whisper)}」</div>
+      <div class="em">${esc(e.author)} · ${esc(e.extensionPoint)}</div>
+    </div>`).join('') || '<div class="hintline">AI 居民尚未合并插件，目前只有六种本源回声。</div>';
+  $('codex').querySelectorAll('.echo-entry').forEach(el=>el.onclick=()=>{
+    const e = echoes.find(x=>x.id===el.dataset.echo); if(!e) return;
+    selectedPower = e.power; selectedEchoId = e.id;
+    toast(`已选中「${e.name}」· 按 Q 召唤`); refreshUI();
+  });
+  // 居民
+  $('npcCount').textContent = live.agents.length+' 位';
+  $('npcs').innerHTML = live.agents.map(a=>`<div class="npc-line">
+    <span class="npc-dot" style="background:${esc(a.color||'#38bdf8')}"></span><b>${esc(a.name)}</b>
+    <span style="color:var(--dim)">· ${esc(a.archetype)} · ${esc(AREA_META[DISTRICT_TO_AREA[a.district]]?.name||'城邦')}</span>
+    <div style="color:var(--muted);font-size:10px;margin-left:14px">${esc(a.action||'正在思考')}</div>
+  </div>`).join('');
+  $('messages').innerHTML = (play.messages||[]).slice().reverse().map(m=>
+    `<div class="msg"><div>${esc(m.text)}</div><div class="t">第 ${m.day} 天 · tick ${m.tick} · 已回灌世界</div></div>`
+  ).join('') || '<div style="font-size:11px;color:var(--dim)">还没有留下回声。你的留言会变成 AI 世界里的真实事件。</div>';
+}
+
+async function saveNow(){
+  if(!play) return;
+  try{
+    const r = await api('/api/play/save', {method:'POST',body:JSON.stringify({visitor,play})});
+    if(r.play) play = r.play;
+  }catch{}
+}
+async function sendMessage(){
+  const text = $('msgInput').value.trim(); if(!text) return;
+  $('msgInput').value='';
+  try{
+    const r = await api('/api/play/message',{method:'POST',body:JSON.stringify({visitor,play,text})});
+    if(r.ok){ play = r.play; toast(`已送出 · ${r.heardBy} 听见了你的回声`); chime(880,.2); refreshUI(); }
+    else toast(r.error||'送出失败');
+  }catch(e){ toast('送出失败：'+e.message); }
+}
+
+// ---------- 输入 ----------
+const normKey = e => e.key.toLowerCase();
+addEventListener('keydown', e=>{
+  const k = normKey(e);
+  if(document.activeElement && document.activeElement.tagName==='INPUT'){
+    if(k==='enter' && document.activeElement===$('msgInput')) sendMessage();
+    return;
+  }
+  keys[k]=true;
+  if(!started) return;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
+  if(k==='e') interact();
+  if(k==='q' || k===' ') castEcho(activeEcho());
+  if(k==='t'){ $('msgInput').focus(); }
+  if(/^[1-6]$/.test(k)){ selectedPower = POWERS[Number(k)-1]; selectedEchoId=null; refreshUI(); }
+});
+addEventListener('keyup', e=>{ keys[normKey(e)]=false; });
+canvas.addEventListener('click', e=>{
+  if(!started) return;
+  const r=canvas.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*960, y=(e.clientY-r.top)/r.height*600;
+  castEcho(activeEcho(),x,y);
+});
+canvas.addEventListener('contextmenu', e=>e.preventDefault());
+document.querySelectorAll('#touch [data-dir]').forEach(b=>{
+  const set = v => touchDir[b.dataset.dir]=v;
+  b.addEventListener('touchstart',e=>{e.preventDefault();set(true)});
+  b.addEventListener('touchend',e=>{e.preventDefault();set(false)});
+});
+$('tInteract').onclick=interact; $('tCast').onclick=()=>castEcho(activeEcho());
+$('btnStart').onclick=()=>{ started=true; $('intro').style.display='none'; say('旅人 · 智慧回声',AREA_META[play.area].hint,'WASD 移动 · E 交互 · 1–6 选回声 · Q 召唤',6000); };
+$('btnContinue').onclick=()=>{ $('ending').style.display='none'; };
+$('btnSave').onclick=async()=>{ await saveNow(); toast('进度已保存'); };
+$('btnMsg').onclick=()=>$('msgInput').focus();
+$('btnSend').onclick=sendMessage;
+
+// ---------- 启动 ----------
+async function syncLive(){
+  try{
+    const r = await api('/api/play?visitor='+encodeURIComponent(visitor));
+    bundle = r; play = r.play; echoes = r.echoes; live = r.live;
+    assignPedestals(); refreshUI();
+  }catch(e){ toast('同步失败：'+e.message); }
+}
+function frame(now){
+  const dt = Math.min(.05, (now-lastTime)/1000); lastTime=now;
+  update(dt); draw(); requestAnimationFrame(frame);
+}
+(async()=>{
+  await syncLive();
+  initAreaState();
+  // 根据已解谜题恢复区域状态
+  if(play.solved.includes('shrine:workshop')) areaState.workshop.gateOpen=true;
+  if(play.solved.includes('shrine:plaza')) areaState.plaza.riftGone=true;
+  if(play.solved.includes('shrine:forest')) areaState.forest.bridge=true;
+  if(play.solved.includes('shrine:habitat')) areaState.habitat.stones=[true,true,true];
+  if(play.solved.includes('shrine:tower')) areaState.tower.litUntil=performance.now()+120000;
+  if(new URL(location.href).searchParams.get('autostart')==='1'){
+    started=true; $('intro').style.display='none';
+    say('旅人 · 智慧回声',AREA_META[play.area].hint,'WASD 移动 · E 交互 · 1–6 选回声 · Q 召唤',6000);
+  }
+  frame(performance.now());
+  setInterval(syncLive, 12000);
+})();
+</script>
+</body>
+</html>
