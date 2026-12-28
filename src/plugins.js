@@ -1,7 +1,7 @@
 // 插件运行时：加载已合并插件、按扩展点分发 hook
 import fs from 'node:fs';
 import path from 'node:path';
-import { deserializePlugin, serializePlugin, EXPECTED_HOOK } from './sandbox.js';
+import { deserializePlugin, serializePlugin, healPeriodSource, EXPECTED_HOOK } from './sandbox.js';
 import { PLUGIN_DIR, emitEvent } from './world.js';
 
 export function loadRuntime(world) {
@@ -12,6 +12,8 @@ export function loadRuntime(world) {
   const failed = [];
   for (const meta of world.mergedPlugins || []) {
     try {
+      const healed = healPeriodSource(meta.hookSource);
+      if (healed !== meta.hookSource) meta.hookSource = healed;
       const plugin = deserializePlugin(meta);
       byExtension[plugin.extensionPoint].push(plugin);
     } catch (err) {
@@ -77,7 +79,7 @@ export function writePluginFile(world, meta) {
     `  extensionPoint: ${JSON.stringify(meta.extensionPoint)},`,
     `  description: ${JSON.stringify(meta.description || '')},`,
     `  hooks: {`,
-    `    ${meta.hookSource}`,
+    `    ${healPeriodSource(meta.hookSource)}`,
     `  }`,
     `};`,
     ''
@@ -87,7 +89,15 @@ export function writePluginFile(world, meta) {
 
 export function syncPluginFiles(world) {
   fs.mkdirSync(PLUGIN_DIR, { recursive: true });
-  for (const meta of world.mergedPlugins || []) writePluginFile(world, meta);
+  const keep = new Set();
+  for (const meta of world.mergedPlugins || []) {
+    writePluginFile(world, meta);
+    keep.add(`${String(meta.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.js`);
+  }
+  // 目录与活跃插件集对齐：自然选择归档后的遗留文件清出运行时目录（可由 world.json 再生）
+  for (const f of fs.readdirSync(PLUGIN_DIR)) {
+    if (f.endsWith('.js') && !keep.has(f)) fs.unlinkSync(path.join(PLUGIN_DIR, f));
+  }
 }
 
 export { serializePlugin };

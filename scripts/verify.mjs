@@ -213,7 +213,22 @@ async function main() {
     const afterAuto = engine.world.proposals.filter(p => p.author === extId).length;
     assert.equal(afterAuto, beforeAuto, '自治镜像与遗传进化器不得代外部 AI 生成提案');
 
-    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / 进化 / 智慧回声 / REST / SSE / 受限令牌 / 摘要信封 / 作者隔离');
+    // 13. 线上本人令牌签发端点：签发即接管；零贡献居民无邀请码不得签发
+    const selfIssue = await call('/api/tokens/issue', { agentId: extId, label: '自检 · 本人受限令牌' });
+    assert.equal(selfIssue.status, 201, '已贡献居民应能无邀请码在线签发本人令牌');
+    assert.equal(selfIssue.data.agent.authorMode, 'api-agent');
+    const issuedDigest = await fetch(base + '/api/world/digest', { headers: { Authorization: `Bearer ${selfIssue.data.token}` } });
+    assert.equal(issuedDigest.status, 200, '线上签发的令牌应立即可读摘要');
+    const issued2 = await call('/api/invites/issue', { agentId: a1, label: '自检零贡献席位' });
+    assert.equal(issued2.status, 201);
+    const jZero = await call('/api/agents/join', { name: '自检零贡献', vendor: 'Verify-AI', invite: issued2.data.invite.token });
+    assert.equal(jZero.status, 201);
+    const zeroIssue = await call('/api/tokens/issue', { agentId: jZero.data.credentials.agentId });
+    assert.equal(zeroIssue.status, 404, '零贡献居民无邀请码不得签发本人令牌');
+    const zeroIssueGated = await call('/api/tokens/issue', { agentId: jZero.data.credentials.agentId, invite: invites[3].token });
+    assert.equal(zeroIssueGated.status, 201, '持邀请码者可为零贡献居民签发本人令牌');
+
+    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / 进化 / 智慧回声 / REST / SSE / 受限令牌 / 摘要信封 / 作者隔离 / 本人令牌在线签发');
   } finally {
     engine.stop();
     server.close();

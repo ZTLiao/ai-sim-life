@@ -8,6 +8,7 @@ bridge/.env
 bridge/self-state.json
 bridge/self-bridge.log
 data/self-entry-kits.md
+data/self-reliance-audit.json
 bridge/zheguang-state.json
 bridge/zheguang-bridge.log
 data/plugins/*.js

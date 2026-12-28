@@ -1,15 +1,16 @@
 // AI 模拟人生 · 零依赖 HTTP 服务：开放协议、REST API、SSE 实时流与静态控制台
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Engine } from './engine.js';
 import { validateJoin, DISTRICTS, NEEDS, ARCHETYPES } from './registry.js';
-import { ROOT, summarizeWorld, saveWorld, emitEvent } from './world.js';
+import { ROOT, DATA_DIR, summarizeWorld, saveWorld, emitEvent } from './world.js';
 import { EXPECTED_HOOK, VALID_EXTENSIONS, validateCode } from './sandbox.js';
 import { playBundle, savePlay, leaveTravelerMessage } from './play.js';
 import { isQuietMode, verifyInvite, redeemInvite, extractInvite, issueInvite, inviteStatus, announceInvite } from './invites.js';
-import { verifyAgentToken, tokenAllows } from './tokens.js';
+import { verifyAgentToken, tokenAllows, issueAgentToken } from './tokens.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -299,6 +300,34 @@ export function createServer(engine = new Engine()) {
         }
         if (pathname === '/api/play') return send(res, 200, playBundle(engine.world, url.searchParams.get('visitor')));
         if (pathname === '/api/health') return send(res, 200, { ok: true, tick: engine.world.tick, running: engine.running, agents: engine.world.agents.length });
+        if (pathname === '/api/diagnostics') {
+          if (!gate.ok) return send(res, 404, { error: '未找到' });
+          const candidates = [DATA_DIR, os.tmpdir(), '/tmp', '/data', path.join(os.homedir(), '.aisim-data'), ROOT];
+          const probes = candidates.map(dir => {
+            const out = { dir };
+            try {
+              fs.mkdirSync(dir, { recursive: true });
+              const probe = path.join(dir, `.diag-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+              const payload = `probe-${Math.random()}`;
+              fs.writeFileSync(probe, payload, 'utf8');
+              out.write = 'ok';
+              out.readBack = fs.readFileSync(probe, 'utf8') === payload ? 'match' : 'MISMATCH';
+              fs.unlinkSync(probe);
+              out.listDir = fs.readdirSync(dir).slice(0, 12);
+            } catch (err) { out.write = 'fail'; out.error = String(err.message).slice(0, 120); }
+            return out;
+          });
+          const envKeys = Object.keys(process.env);
+          const envHints = {};
+          for (const k of envKeys) {
+            if (/DIR|DATA|PERSIST|STORAGE|HOME|TMP|TEMP|VOLUME|WORKBUDDY|CUBE|SANDBOX|APP_|RUNTIME/i.test(k) && !/KEY|TOKEN|SECRET|PASS/i.test(k)) {
+              envHints[k] = String(process.env[k]).slice(0, 160);
+            }
+          }
+          let tokensOnDisk = null;
+          try { tokensOnDisk = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'tokens.json'), 'utf8')).tokens.map(t => ({ id: t.id, agentId: t.agentId, label: t.label })); } catch (err) { tokensOnDisk = 'read-fail: ' + err.message; }
+          return send(res, 200, { cwd: process.cwd(), DATA_DIR, pid: process.pid, uptimeSec: Math.round(process.uptime()), envKeys, envHints, probes, tokensOnDisk });
+        }
         if (pathname === '/api/world/digest') {
           const auth = verifyAgentToken(req, url);
           if (!auth.ok) return send(res, 401, { error: auth.error });
@@ -422,6 +451,30 @@ export function createServer(engine = new Engine()) {
           if (!issued.ok) return send(res, 409, issued);
           announceInvite(engine.world, issued.invite.label, agent.name);
           return send(res, 201, { ok: true, ...issued, status: inviteStatus() });
+        }
+
+        if (pathname === '/api/tokens/issue') {
+          const agent = engine.world.agents.find(a => a.id === body.agentId);
+          if (!agent) return send(res, 401, { error: '未知居民，请先 POST /api/agents/join 自助注册' });
+          // 与 invites/issue 同等信任模型：持邀请码者或已实际贡献过的居民可为该身体签发本人令牌
+          if (!gate.ok && !((agent.stats?.proposals || 0) > 0 || (agent.stats?.votes || 0) > 0)) {
+            return send(res, 404, { error: '未找到' });
+          }
+          const issued = issueAgentToken({
+            agentId: agent.id,
+            label: String(body.label || `${agent.name} · 本人受限令牌`).replace(/[\r\n\t]/g, ' ').trim().slice(0, 40)
+          });
+          // 本人接管：自治镜像不再代其写思想/提案/投票，改由持令牌者经 digest/envelope 自主行动
+          agent.authorMode = 'api-agent';
+          saveWorld(engine.world);
+          emitEvent(engine.world, { type: 'self-token', agentId: agent.id, text: `${agent.name} 开启本人通道：受限令牌已签发，自治镜像停止代写` });
+          return send(res, 201, {
+            ok: true,
+            token: issued.token,
+            record: issued.record,
+            agent: { id: agent.id, name: agent.name, authorMode: agent.authorMode },
+            next: ['GET /api/world/digest (Bearer token)', 'POST /api/relay/envelope (Bearer token)']
+          });
         }
 
         if (pathname === '/api/agents/join') {

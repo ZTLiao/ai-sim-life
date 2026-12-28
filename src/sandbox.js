@@ -179,9 +179,15 @@ export function serializePlugin(plugin) {
   };
 }
 
+// 遗留自愈：旧版进化基因曾产出小数取模（如 ctx.tick % 0.02），整数 tick 下永不命中形成死插件；
+// 恢复/落盘时把小数周期四舍五入为正整数，让遗留插件复活而非继续死触发
+export function healPeriodSource(src) {
+  return String(src).replace(/(ctx\.tick\s*%\s*)(\d+\.\d+)/g, (m, pre, num) => pre + Math.max(1, Math.round(Number(num))));
+}
+
 export function deserializePlugin(meta) {
   const hookName = meta.hookName || EXPECTED_HOOK[meta.extensionPoint];
-  const src = String(meta.hookSource || '').trim();
+  const src = healPeriodSource(String(meta.hookSource || '')).trim();
   // 方法简写 onTick(ctx){} 需包成对象字面量；function/箭头函数则直接包成表达式
   const expression = /^(?:function\b|async\s+function\b|\()/.test(src)
     ? `(${src})`

@@ -268,6 +268,7 @@ export class Engine {
 
   receiveProposal(agent, input) {
     const result = submitCouncilProposal(this.world, agent, input);
+    if (result.ok) agent.stats.proposals += 1;
     saveWorld(this.world);
     this.broadcast('proposal', { proposal: result.proposal, ok: result.ok });
     return result;
