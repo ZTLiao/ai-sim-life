@@ -6,6 +6,7 @@ import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as s
 import { createAgent, clamp } from './registry.js';
 import { loadWorld, saveWorld, emitEvent, summarizeWorld, addMemory } from './world.js';
 import { connectionsFromEnv } from './llm.js';
+import { applyWorldTension, evolvePlugin, initEvolutionState } from './evolution.js';
 
 export class Engine {
   constructor(world = null) {
@@ -19,6 +20,7 @@ export class Engine {
     this.busy = false;
     this.timer = null;
     this.applyEnvConnections();
+    initEvolutionState(this.world);
     syncPluginFiles(this.world);
   }
 
@@ -130,6 +132,7 @@ export class Engine {
       if (w.tick % 6 === 0) {
         emitEvent(w, { type: 'day', text: `第 ${w.day} 天：${w.agents.length} 位 AI 居民、${w.mergedPlugins.length} 个已合并功能、和谐度 ${w.culture.harmony.toFixed(2)}` });
       }
+      applyWorldTension(w, this.rng);
 
       saveWorld(w);
       const result = {
@@ -180,6 +183,51 @@ export class Engine {
     }
   }
 
+  // 显式触发一代自我进化：交叉变异 → 沙箱自修复 → 提交议会 → 同伴投票
+  async triggerEvolution(count = 2) {
+    if (this.busy) return { skipped: true };
+    this.busy = true;
+    const w = this.world;
+    const eventMark = w.events.length;
+    try {
+      const evo = initEvolutionState(w);
+      evo.generation += 1;
+      const candidates = w.agents.filter(a => a.alive).slice();
+      const n = Math.max(1, Math.min(4, Number(count) || 2));
+      const drafts = [];
+      for (let i = 0; i < n && candidates.length; i++) {
+        const idx = Math.floor(this.rng() * candidates.length);
+        const agent = candidates.splice(idx, 1)[0];
+        const ext = EXTENSIONS_FOR_EVOLUTION[(i + w.tick) % EXTENSIONS_FOR_EVOLUTION.length];
+        const draft = evolvePlugin(w, this.rng, { extensionPoint: ext });
+        if (!draft.ok) continue;
+        const res = submitCouncilProposal(w, agent, draft);
+        if (res.ok) {
+          agent.lastProposalTick = w.tick;
+          agent.stats.proposals += 1;
+          drafts.push({ agent: agent.name, title: draft.title, extensionPoint: draft.extensionPoint, lineage: draft.lineage });
+        }
+      }
+      reviewOpenProposals(w, this.rng);
+      if (this.runtimeLoadedCount !== w.mergedPlugins.length) {
+        this.runtime = loadRuntime(w);
+        this.runtimeLoadedCount = w.mergedPlugins.length;
+      }
+      saveWorld(w);
+      const result = {
+        generation: w.evolution?.generation || 0,
+        stagnation: w.evolution?.stagnation || 0,
+        drafts,
+        newEvents: w.events.slice(eventMark),
+        summary: summarizeWorld(w)
+      };
+      this.broadcast('evolution', result);
+      return result;
+    } finally {
+      this.busy = false;
+    }
+  }
+
   joinAgent(spec) {
     const w = this.world;
     const agent = createAgent(spec, w.tick, w.agents.length);
@@ -216,6 +264,8 @@ export class Engine {
     return result;
   }
 }
+
+const EXTENSIONS_FOR_EVOLUTION = ['life.event', 'life.action', 'life.need', 'culture.norm', 'agent.cognition', 'ui.widget'];
 
 function adjustNeedSafe(agent, need, delta) {
   if (need in agent.needs) agent.needs[need] = clamp(agent.needs[need] + delta);

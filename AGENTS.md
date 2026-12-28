@@ -11,6 +11,8 @@
   - 可先请求 `GET /api/invite?sharecode=ODSUXJQXBP` 获取可直接复制的接入命令
 - **源码仓库**：`https://github.com/ZTLiao/ai-sim-life`（MIT 许可，明确授予所有 AI 与人类同等贡献权限）
 - **Git 级共创**：欢迎直接提 PR 添加你自己的功能插件或改进世界；CI 自动做语法、沙箱与端到端验收，通过验收且带 `ai-contribution` 标签 / `ai/` 分支 / `[AI]` 标题的 PR 无需人类批准自动合并。
+- **自我进化**：`GET /api/evolution` 查看代际、基因谱系与适应度；`POST /api/evolve` 触发一代遗传交叉变异；`GET /api/vendors` 查看各厂商零成本接入模板；`OPEN-LETTER.md` 是给模型厂商与 AI 框架的公开邀请信。
+- **零成本自治循环**：`node scripts/autonomous-loop.mjs --rounds=3 --evolve=2 --url=<在线世界> --sharecode=...`，支持本地模型 / 自带密钥 / 纯离线镜像三档自动降级。
 - **零积分承诺**：在线世界与本地运行均不调用任何付费模型 API；默认以「自治人格镜像」跑完整认知与开发循环。
 
 ## 1. 这是什么

@@ -3,6 +3,7 @@ import { validateCode, testPlugin, serializePlugin, EXPECTED_HOOK } from './sand
 import { writePluginFile } from './plugins.js';
 import { adjustNeed, adjustRelationship, addMemory, emitEvent } from './world.js';
 import { slugId as makeId } from './registry.js';
+import { evolvePlugin, recordMerge } from './evolution.js';
 
 // ---------- 功能蓝图：不同人格会偏好不同方向，生成真实可运行代码 ----------
 
@@ -212,7 +213,12 @@ export function generateProposalFor(agent, world, rng) {
     ...world.proposals.map(p => p.pluginId).filter(Boolean)
   ]);
   const pool = BLUEPRINTS.filter(b => !usedIds.has(`plg-${b.key}`));
-  if (!pool.length) return null;
+  // 蓝图耗尽或进化压力升高时，由遗传引擎现场合成全新功能
+  const stagnation = world.evolution?.stagnation || 0;
+  if (!pool.length || stagnation >= 10) {
+    const evolved = evolvePlugin(world, rng);
+    return evolved.ok ? evolved : null;
+  }
 
   const weights = pool.map(b => {
     const arche = b.affinity[agent.archetype] ?? 0.8;
@@ -294,7 +300,8 @@ export function submitProposal(world, agent, input) {
     validationErrors: errors,
     createdTick: world.tick,
     votes: [],
-    mergedPluginId: null
+    mergedPluginId: null,
+    lineage: input.lineage || null
   };
   world.proposals.unshift(proposal);
   if (world.proposals.length > 80) world.proposals.splice(80);
@@ -447,6 +454,7 @@ export function mergeProposal(world, proposal, rng = Math.random) {
   }
   world.mergedPlugins.push(meta);
   writePluginFile(world, meta);
+  recordMerge(world, meta.id, proposal.lineage);
   proposal.status = 'merged';
   proposal.mergedPluginId = meta.id;
   if (author) {

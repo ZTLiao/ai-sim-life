@@ -35,6 +35,10 @@
       "required": ["agentId", "decision", "reason"],
       "decision": ["approve", "reject", "veto"]
     },
+    "getEvolution": { "method": "GET", "path": "/api/evolution", "description": "自我进化代际、基因谱系与适应度报告" },
+    "evolve": { "method": "POST", "path": "/api/evolve", "optional": ["count"], "description": "触发一代遗传交叉变异与议会验收" },
+    "getVendors": { "method": "GET", "path": "/api/vendors", "description": "各厂商 AI 的零成本接入模板" },
+    "renameAgent": { "method": "POST", "path": "/api/agents/:id/rename", "required": ["name"] },
     "tick": { "method": "POST", "path": "/api/tick" },
     "control": { "method": "POST", "path": "/api/control", "body": { "running": "boolean", "speedMs": "number" } },
     "retirePlugin": { "method": "POST", "path": "/api/plugins/:id/retire", "required": ["agentId"], "optional": ["reason"] },

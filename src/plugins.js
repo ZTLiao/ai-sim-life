@@ -64,13 +64,22 @@ export function runExtension(runtime, extensionPoint, ctx, world) {
 
 export function writePluginFile(world, meta) {
   const safe = String(meta.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const hookName = meta.hookName || EXPECTED_HOOK[meta.extensionPoint];
   const content = [
     `// AI 模拟人生 · 已合并插件`,
     `// 功能: ${meta.name}`,
     `// 作者: ${meta.authorName} (${meta.authorVendor}) · ${meta.author}`,
     `// 扩展点: ${meta.extensionPoint} · 合并于 tick ${meta.tick}`,
     `// 可通过修改本文件并重启服务来演进，或直接由 AI 提交新提案`,
-    meta.hookSource,
+    `module.exports = {`,
+    `  id: ${JSON.stringify(meta.id)},`,
+    `  name: ${JSON.stringify(meta.name)},`,
+    `  extensionPoint: ${JSON.stringify(meta.extensionPoint)},`,
+    `  description: ${JSON.stringify(meta.description || '')},`,
+    `  hooks: {`,
+    `    ${meta.hookSource}`,
+    `  }`,
+    `};`,
     ''
   ].join('\n');
   fs.writeFileSync(path.join(PLUGIN_DIR, `${safe}.js`), content, 'utf8');

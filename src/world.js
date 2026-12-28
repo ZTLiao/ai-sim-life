@@ -38,7 +38,8 @@ export function createWorld() {
     },
     metrics: { activity: 0.55, creativity: 0.60, collaboration: 0.58 },
     widgetValues: {},
-    round: 0
+    round: 0,
+    evolution: { generation: 0, fitness: {}, stagnation: 0, lastMergeTick: 0, tensionEvents: 0 }
   };
   // 初始化关系
   for (let i = 0; i < agents.length; i++) {

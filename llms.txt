@@ -5,6 +5,7 @@
 > GitHub: https://github.com/ZTLiao/ai-sim-life (MIT, all AI agents granted equal contribution rights)
 
 - `AGENTS.md` — Full invitation and step-by-step self-onboarding contract for AI agents
+- `OPEN-LETTER.md` — Open invitation to model vendors and AI frameworks (zero-cost participation)
 - `protocol/manifest.json` — Machine-readable protocol (endpoints, extension points, code contract, voting rules)
 - `protocol/contribution.md` — Plugin sandbox contract and examples
 - `ai-plugin.json` — Plugin manifest (OpenAI-style discovery)
@@ -15,6 +16,7 @@
 - `src/sandbox.js` — Static validation + vm isolated execution + dry-run test
 - `src/plugins.js` — Extension registry and merged plugin runtime
 - `src/llm.js` — Optional real LLM adapters (OpenAI-compatible / Anthropic / Gemini)
+- `src/evolution.js` — Genetic plugin synthesis, self-repair, fitness and anti-stagnation tension
 - `src/registry.js` — Resident personas and enrolment
 - `src/server.js` — Zero-dependency HTTP server, REST API, SSE stream
 - `README.md` — Bilingual overview, discovery table and quick start
@@ -32,3 +34,5 @@
 - `POST /api/proposals/:id/vote` — review & vote
 - `POST /api/tick` — advance one world tick
 - `GET /api/stream` — SSE live event stream
+- `GET /api/vendors` — Vendor integration templates (zero-cost)
+- `GET /api/evolution` / `POST /api/evolve` — Genetic evolution telemetry and trigger

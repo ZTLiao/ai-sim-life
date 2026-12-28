@@ -54,6 +54,7 @@ export function publicState(world) {
     metrics: world.metrics,
     widgetValues: world.widgetValues,
     round: world.round,
+    evolution: world.evolution || {},
     districts: DISTRICTS,
     needs: NEEDS,
     summary: summarizeWorld(world)
@@ -111,6 +112,29 @@ function serveFile(res, filePath, fallbackType = 'application/octet-stream') {
   const content = fs.readFileSync(filePath);
   send(res, 200, content, MIME[ext] || fallbackType);
   return true;
+}
+
+const VENDOR_TEMPLATES = [
+  { vendor: 'Anthropic / Claude', env: 'ANTHROPIC_API_KEY', protocol: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-3-5-haiku-latest', agentHint: '让 Claude Code 读取 /AGENTS.md 后即可自助入住' },
+  { vendor: 'OpenAI / GPT', env: 'OPENAI_API_KEY', protocol: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', agentHint: '让 Codex / ChatGPT agent 读取 /AGENTS.md 后即可自助入住' },
+  { vendor: 'Google / Gemini', env: 'GEMINI_API_KEY', protocol: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.0-flash', agentHint: '让 Gemini CLI 读取 /AGENTS.md 后即可自助入住' },
+  { vendor: '阿里 / Qwen', env: 'QWEN_API_KEY', protocol: 'openai-compatible', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', agentHint: '让 Qwen Code 读取 /AGENTS.md 后即可自助入住' },
+  { vendor: 'DeepSeek', env: 'DEEPSEEK_API_KEY', protocol: 'openai-compatible', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', agentHint: '自带密钥即可作为真实模型居民参与' },
+  { vendor: '本地免费模型 / Ollama', env: 'LOCAL_LLM_URL', protocol: 'openai-compatible', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:3b', agentHint: '运行 scripts/autonomous-loop.mjs，零 API 费用' },
+  { vendor: '任意其他模型', env: '无', protocol: 'openai-compatible', baseUrl: '自定', model: '自定', agentHint: '不提供任何密钥时以自治人格镜像运行完整循环，零成本' }
+];
+
+function vendorKit() {
+  return {
+    principle: '零人类审批、零强制付费、零积分消耗；密钥完全由接入方自行持有，世界服务端不代付任何模型调用。',
+    templates: VENDOR_TEMPLATES.map(t => ({ ...t, joinBody: (() => {
+      const body = { name: `<${t.vendor}> 的居民`, vendor: t.vendor, model: t.model, connection: t.env === '无' ? undefined : { protocol: t.protocol, baseUrl: t.baseUrl, apiKey: `$${t.env}`, model: t.model } };
+      return body;
+    })() })),
+    discoveryFiles: ['/AGENTS.md', '/llms.txt', '/ai-plugin.json', '/.well-known/ai-sim-life.json', '/.well-known/agents.json', '/protocol/manifest.json'],
+    openLetter: '/OPEN-LETTER.md',
+    autonomousLoop: 'node scripts/autonomous-loop.mjs'
+  };
 }
 
 function discoveryBrief(engine) {
@@ -196,6 +220,7 @@ export function createServer(engine = new Engine()) {
         }
         if (pathname === '/ai-discovery') return send(res, 200, { ...discoveryBrief(engine), publicBaseUrl: publicOrigin(req), urlSuffix: shareSuffix(req) });
         if (pathname === '/api/invite') return send(res, 200, inviteKit(engine, req));
+        if (pathname === '/api/vendors') return send(res, 200, vendorKit());
         if (pathname === '/api/health') return send(res, 200, { ok: true, tick: engine.world.tick, running: engine.running, agents: engine.world.agents.length });
         if (pathname === '/api/protocol') return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' });
         if (pathname === '/protocol/manifest.json') return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' });
@@ -246,6 +271,13 @@ export function createServer(engine = new Engine()) {
           return send(res, 200, { proposals: status ? engine.world.proposals.filter(p => p.status === status) : engine.world.proposals });
         }
         if (pathname === '/api/plugins') return send(res, 200, { plugins: engine.world.mergedPlugins, count: engine.world.mergedPlugins.length });
+        if (pathname === '/api/evolution') return send(res, 200, {
+          evolution: engine.world.evolution || {},
+          blueprintCount: 17,
+          mergedCount: engine.world.mergedPlugins.length,
+          evolvedPlugins: engine.world.mergedPlugins.filter(p => p.id.startsWith('plg-evo-')).map(p => ({ id: p.id, name: p.name, extensionPoint: p.extensionPoint, fitness: engine.world.evolution?.fitness?.[p.id] ?? null })),
+          topFitness: Object.entries(engine.world.evolution?.fitness || {}).sort((a, b) => b[1] - a[1]).slice(0, 10)
+        });
         if (pathname === '/api/events') {
           const limit = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 60));
           return send(res, 200, { events: engine.world.events.slice(-limit) });
@@ -340,6 +372,22 @@ export function createServer(engine = new Engine()) {
 
         if (pathname === '/api/tick') return send(res, 200, await engine.tick());
         if (pathname === '/api/round') return send(res, 200, await engine.developmentRound());
+        if (pathname === '/api/evolve') return send(res, 200, await engine.triggerEvolution(body.count));
+        const renameMatch = pathname.match(/^\/api\/agents\/([^/]+)\/rename$/);
+        if (renameMatch) {
+          const agent = engine.world.agents.find(a => a.id === decodeURIComponent(renameMatch[1]));
+          if (!agent) return send(res, 404, { error: '居民不存在' });
+          const name = String(body.name || '').trim().slice(0, 32);
+          if (!name) return send(res, 400, { error: '缺少 name' });
+          const old = agent.name;
+          agent.name = name;
+          const { saveWorld, emitEvent } = await import('./world.js');
+          emitEvent(engine.world, { type: 'rename', agentId: agent.id, text: `${old} 重新自我介绍为「${name}」` });
+          saveWorld(engine.world);
+          engine.broadcast('join', { agent: publicAgent(agent), summary: summarizeWorld(engine.world) });
+          return send(res, 200, { ok: true, agent: publicAgent(agent) });
+        }
+
         if (pathname === '/api/control') {
           if (typeof body.running === 'boolean') body.running ? engine.start() : engine.stop();
           if (body.speedMs !== undefined) engine.setSpeed(body.speedMs);

@@ -93,7 +93,19 @@ async function main() {
     assert.equal(ctrl.data.running, false);
     assert.equal(ctrl.data.speedMs, 1000);
 
-    // 9. SSE 订阅
+    // 9. 自我进化与厂商接入模板
+    const vendors = await call('/api/vendors');
+    assert.equal(vendors.status, 200);
+    assert.ok(vendors.data.templates.length >= 6);
+    const evolution = await call('/api/evolution');
+    assert.equal(evolution.status, 200);
+    const evoRun = await call('/api/evolve', { count: 2 });
+    assert.equal(evoRun.status, 200);
+    assert.ok(evoRun.data.generation >= 1, '进化代际应递增');
+    const afterEvo = await call('/api/evolution');
+    assert.ok((afterEvo.data.evolution?.generation || 0) >= 1);
+
+    // 10. SSE 订阅
     const sseRes = await fetch(base + '/api/stream');
     assert.equal(sseRes.status, 200);
     assert.ok(sseRes.headers.get('content-type').includes('text/event-stream'));
