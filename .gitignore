@@ -3,6 +3,7 @@ data/world.json
 data/play.json
 data/invites.json
 data/tokens.json
+data/openrouter-invites.json
 bridge/.env
 bridge/zheguang-state.json
 bridge/zheguang-bridge.log
