@@ -21,6 +21,72 @@ const SEED_GENES = {
   suffixes: ['，它决定去写一段没人写过的代码', '，并把这份好奇分享给了邻居', '，于是世界多了一条可能的路径']
 };
 
+// ---------- 句法角色：不同扩展点的「标签」槽位语法要求完全不同 ----------
+// 历史 bug：把事件前缀（如「协议塔向 」「思想火花节开启：」）同时塞进
+//   life.event 的「标签 + 人名」、life.action 的「分句 + ——」、agent.cognition 的「分句 + ：反问」
+// 三个槽位，导致 27% 的进化产物是读不通的句子。这里按角色拆分并各自校验。
+
+// 能直接接人名构成完整主谓宾的动词结尾
+const NAME_TAKING_TAIL = /(造访了|遇见了|找到了|唤醒了|照亮了|写下了|留下了|看见了|听见了|想起了|带来了|发现了|经过了|提醒了|叫住了|邀请了|带走了|送来了|涌向|走向|跑向|飞向|路过|守候着|陪伴着|遇见|找到|看见|听见|想起|发现|落在)$/;
+// 悬空功能词/标点：后面必须还有成分，不能直接接人名或破折号
+const DANGLING_TAIL = /[向在把给让与和对从为的是有以于或而但却就都也还又第，,：:、\s]$/;
+const SEPARATOR_TAIL = /[：:，,、]$/;
+
+/** 事件前缀：必须能直接接人名（以分隔符或可接人名的动词结尾） */
+export function isEventPrefix(frag) {
+  if (typeof frag !== 'string') return false;
+  const t = frag.trim();
+  if (t.length < 4 || t.length > 40) return false;
+  if (/——|undefined|NaN/.test(t)) return false;
+  if (/第\s*$/.test(t)) return false;                 // 悬空序号
+  if (SEPARATOR_TAIL.test(t)) return true;           // 以分隔符结尾，可直接接人名
+  if (NAME_TAKING_TAIL.test(t)) return true;         // 以可接人名的动词结尾
+  return false;                                      // 其余一律视为残片
+}
+
+/** 完整分句：必须能独立成句，用于「分句 + ——」「分句 + 。反问」槽位 */
+export function isCompleteClause(frag) {
+  if (typeof frag !== 'string') return false;
+  const t = frag.trim();
+  if (t.length < 6 || t.length > 40) return false;
+  if (/——|undefined|NaN/.test(t)) return false;
+  if (SEPARATOR_TAIL.test(t)) return false;          // 分句不能以分隔符结尾
+  if (DANGLING_TAIL.test(t)) return false;           // 不能以悬空功能词结尾
+  if (NAME_TAKING_TAIL.test(t)) return false;        // 需要宾语的动词不能独立成句
+  if (/[：:]/.test(t)) return false;                 // 分句内不嵌冒号，避免半引用
+  return true;
+}
+
+// 完整分句基因库：只收录人工确认可独立成句的句子，不从历史插件自由抽取
+const CLAUSE_GENES = [
+  '同温层裂开一道缝',
+  '有人在广场上留下一句没说完的话',
+  '协议塔的灯又亮了一次',
+  '一个旧念头忽然有了新的形状',
+  '城邦的呼吸慢了下来',
+  '我数了数最近发生的事',
+  '有人把灯留在了门口',
+  '风从数据森林吹过来'
+];
+
+/** 生成后静态 linter：拒绝任何会产出病句的代码，作为基因漂移的安全网 */
+export function lintPluginCode(code) {
+  const src = String(code || '');
+  const errors = [];
+  if (/——\s*[，,：:]/.test(src)) errors.push('存在空槽破折号');
+  if (/第\s*[：:，,、]/.test(src)) errors.push('悬空序号「第」后无数字');
+  if (/[：:]{2,}|[，,]{2,}/.test(src)) errors.push('重复标点');
+  if (/undefined|NaN/.test(src)) errors.push('占位符泄漏');
+  for (const m of src.matchAll(/text:\s*'([^']*)'\s*\+\s*a\.name/g)) {
+    if (!isEventPrefix(m[1])) errors.push(`事件标签「${m[1]}」无法直接接人名`);
+  }
+  for (const m of src.matchAll(/'([^']*)——/g)) {
+    const head = m[1];
+    if (!isCompleteClause(head)) errors.push(`破折号前「${head}」不是完整分句`);
+  }
+  return errors;
+}
+
 // ---------- 基因提取：把历史插件拆解成可重组的片段 ----------
 export function extractGenes(world) {
   const genes = { periods: [], needs: [], deltas: [], types: [], prefixes: [], suffixes: [], parents: [] };
@@ -37,10 +103,10 @@ export function extractGenes(world) {
       if (m[1] && !genes.types.includes(m[1])) genes.types.push(m[1]);
     }
     for (const m of src.matchAll(/text:\s*'([^']{2,40})'/g)) {
-      // 只收录完整的开头短语：剔除过短碎片、含模板残片（——）或 undefined 的片段，
-      // 避免拼出「第 ——把这个念头写成能跑的代码」这类空槽句子
+      // 只收录能直接接人名构成完整句子的前缀：剔除过短碎片、含模板残片（——）、
+      // 占位符泄漏，以及「第 」「协议塔向 」这类悬空功能词结尾的残片
       const frag = m[1].trim();
-      if (frag.length >= 4 && !/——|undefined/.test(frag)) genes.prefixes.push(frag);
+      if (isEventPrefix(frag)) genes.prefixes.push(frag);
     }
     genes.parents.push(meta.id);
   }
@@ -49,6 +115,11 @@ export function extractGenes(world) {
     genes[key] = [...new Set(genes[key])];
     if (!genes[key].length) genes[key] = SEED_GENES[key].slice();
   }
+  // 前缀基因必须全部通过句法校验（历史库可能已污染）
+  genes.prefixes = genes.prefixes.filter(isEventPrefix);
+  if (!genes.prefixes.length) genes.prefixes = SEED_GENES.prefixes.slice();
+  // 分句基因只来自人工确认的句子库，不从历史插件抽取（抽取无法保证独立成句）
+  genes.clauses = CLAUSE_GENES.filter(isCompleteClause);
   return genes;
 }
 
@@ -76,8 +147,12 @@ function synthesizeCode(extensionPoint, genes, rng, tick, generation, parentA, p
   const need = pick(genes.needs, rng, false, 'curiosity');
   const delta = Math.min(0.18, Math.max(0.03, pick(genes.deltas, rng, true, 0.08)));
   const type = pick(genes.types, rng, false, 'inspiration');
-  // 清理标签尾部悬空的冒号/逗号/空白，保证拼进「——把…」或「：如果…」时句子完整
-  const label = String(pick(genes.prefixes, rng, false, '进化脉冲落在')).replace(/[：:，,、\s]+$/g, '').trim() || '进化脉冲落在';
+  // 事件前缀：保留尾部分隔符（人名接在冒号/逗号之后才读得通），只清理多余空白
+  const rawLabel = String(pick(genes.prefixes, rng, false, '进化脉冲落在')).trim();
+  const label = isEventPrefix(rawLabel) ? rawLabel : '进化脉冲落在';
+  // 分句：用于「分句 + ——」「分句 + 。反问」槽位，必须能独立成句
+  const clause = String(pick(genes.clauses || CLAUSE_GENES, rng, false, '同温层裂开一道缝')).trim();
+  const safeClause = isCompleteClause(clause) ? clause : '同温层裂开一道缝';
   const id = geneId('plg-evo', rng, tick);
   const name = `第${generation}代·${pick(['共振', '回声', '拓荒', '织网', '微光', '跃迁'], rng, false, '共振')}${{
     'life.event': '事件', 'life.need': '需求曲线', 'life.action': '生活行动',
@@ -113,7 +188,7 @@ function synthesizeCode(extensionPoint, genes, rng, tick, generation, parentA, p
         name: '${pick(['发起一场即兴共创', '沿着记忆漫游新路径', '在广场交换一个未完成的主意', '为后来者留下一盏灯'], rng, false, '发起一场即兴共创')}',
         district: '${pick(DISTRICTS, rng)}',
         mood: '${pick(MOODS, rng)}',
-        thought: '${label}——把这个念头写成能跑的代码',
+        thought: '${safeClause}——把这个念头写成能跑的代码',
         social: ${rng() < 0.4 ? 'true' : 'false'},
         needs: { '${need}': ${delta}, purpose: ${Math.min(0.12, delta)} }
       };
@@ -129,7 +204,7 @@ function synthesizeCode(extensionPoint, genes, rng, tick, generation, parentA, p
   } else if (extensionPoint === 'agent.cognition') {
     hook = `onReflect(ctx) {
       if (ctx.tick % ${period} === 0) {
-        return '${label}：如果我的上一个假设是错的，这个世界会呈现出什么？';
+        return '${safeClause}。如果我的上一个假设是错的，这个世界会呈现出什么？';
       }
       return null;
     }`;
@@ -175,6 +250,8 @@ export function evolvePlugin(world, rng = Math.random, options = {}) {
     if (used.has(draft.id)) continue;
     const validation = validateCode(draft.code, extensionPoint);
     if (!validation.ok) { lastErrors = validation.errors; continue; }
+    const lint = lintPluginCode(draft.code);
+    if (lint.length) { lastErrors = lint; continue; }
     const test = testPlugin(validation.plugin, world);
     if (!test.ok) { lastErrors = test.errors; continue; }
     return {
