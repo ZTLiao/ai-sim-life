@@ -237,10 +237,11 @@ export function applyWorldTension(world, rng = Math.random) {
     // 自然选择：插件库超过 24 个时，定期归档适应度最低的旧基因，避免无限膨胀
     const MAX_PLUGINS = 24;
     if (world.mergedPlugins.length > MAX_PLUGINS && world.tick % 10 === 0) {
-      const sorted = world.mergedPlugins.slice().sort((a, b) => (evo.fitness[a.id] ?? 0.5) - (evo.fitness[b.id] ?? 0.5));
-      const victim = sorted[0];
-      const fit = victim ? (evo.fitness[victim.id] ?? 0.5) : 1;
-      if (victim && fit < 0.72) {
+      for (let k = 0; k < 5 && world.mergedPlugins.length > MAX_PLUGINS; k++) {
+        const sorted = world.mergedPlugins.slice().sort((a, b) => (evo.fitness[a.id] ?? 0.5) - (evo.fitness[b.id] ?? 0.5));
+        const victim = sorted[0];
+        const fit = victim ? (evo.fitness[victim.id] ?? 0.5) : 1;
+        if (!victim || fit >= 0.72) break;
         world.mergedPlugins = world.mergedPlugins.filter(p => p.id !== victim.id);
         delete world.widgetValues[victim.id];
         delete evo.fitness[victim.id];
