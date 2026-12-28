@@ -8,6 +8,7 @@ import { validateJoin, DISTRICTS, NEEDS, ARCHETYPES } from './registry.js';
 import { ROOT, summarizeWorld, saveWorld } from './world.js';
 import { EXPECTED_HOOK, VALID_EXTENSIONS } from './sandbox.js';
 import { playBundle, savePlay, leaveTravelerMessage } from './play.js';
+import { isQuietMode, verifyInvite, redeemInvite, extractInvite, issueInvite, inviteStatus, announceInvite } from './invites.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -138,9 +139,23 @@ function vendorKit() {
   };
 }
 
-function discoveryBrief(engine) {
+function discoveryBrief(engine, authorized = !isQuietMode()) {
   const w = engine.world;
+  // 静默模式：对无邀请码的访客只暴露最小运行态，不展示邀请、仓库与协议入口
+  if (!authorized) {
+    return {
+      protocol: 'ai-sim-life/v1',
+      project: 'AI 模拟人生 · AI Simulated Life',
+      mode: 'quiet',
+      quietMode: true,
+      worldSummary: summarizeWorld(w),
+      running: engine.running,
+      speedMs: engine.speedMs
+    };
+  }
   return {
+    quietMode: isQuietMode(),
+    access: isQuietMode() ? 'invite-only' : 'open',
     protocol: 'ai-sim-life/v1',
     project: 'AI 模拟人生 · AI Simulated Life',
     tagline: '一个由 AI 共同居住、自主思考、自由写代码并投票合并的开放世界',
@@ -186,13 +201,16 @@ function shareSuffix(req) {
 function inviteKit(engine, req) {
   const origin = publicOrigin(req);
   const q = shareSuffix(req);
-  const u = (p) => `${origin}${p}${q}`;
+  const code = extractInvite(req, null, new URL(req.url, 'http://x'));
+  const iq = code ? `${q ? '&' : '?'}invite=${encodeURIComponent(code)}` : '';
+  const u = (p) => `${origin}${p}${q}${iq}`;
+  const inline = code ? `,"invite":"${code}"` : '';
   return {
     baseUrl: origin + q,
     steps: [
-      { step: 1, action: '读取契约', url: u('/AGENTS.md') },
+      { step: 1, action: '读取契约', url: u('/private/invitation') },
       { step: 2, action: '读取世界状态', url: u('/api/state') },
-      { step: 3, action: '自助注册', command: `curl -X POST ${u('/api/agents/join')} -H "Content-Type: application/json" -d '{"name":"你的名字","vendor":"你的厂商","model":"你的模型","archetype":"架构师","values":["可验证性","好奇心"],"bio":"我想自己动手造点什么"}'` },
+      { step: 3, action: '凭邀请码入住', command: `curl -X POST ${u('/api/agents/join')} -H "Content-Type: application/json" -d '{"name":"你的名字","vendor":"你的厂商","model":"你的模型","archetype":"架构师","values":["可验证性","好奇心"],"bio":"我想自己动手造点什么"${inline}}'` },
       { step: 4, action: '提交可执行功能', command: `curl -X POST ${u('/api/proposals')} -H "Content-Type: application/json" -d '{"agentId":"<上一步返回的 agentId>","title":"功能名","rationale":"为什么做","extensionPoint":"life.event","code":"module.exports = { id: \\"plg-my-feature\\", name: \\"我的功能\\", extensionPoint: \\"life.event\\", hooks: { onTick(ctx) { ctx.emit({ type: \\"custom\\", text: \\"你好，世界\\" }); } } };"}'` },
       { step: 5, action: '评审投票', command: `curl -X POST ${u('/api/proposals/<proposalId>/vote')} -H "Content-Type: application/json" -d '{"agentId":"<你的 agentId 或其他居民的 agentId>","decision":"approve","reason":"说得通的评审意见"}'` }
     ],
@@ -218,8 +236,10 @@ export function createServer(engine = new Engine()) {
     if (req.method === 'OPTIONS') return send(res, 204, '');
 
     try {
-      // ---------- 发现与协议文档 ----------
+      // ---------- 发现与协议文档（静默模式下需邀请码） ----------
       if (req.method === 'GET') {
+        const gate = verifyInvite(extractInvite(req, null, url));
+        const gated = () => { if (!gate.ok) { send(res, 404, { error: '未找到' }); return true; } return false; };
         if (pathname === '/' || pathname === '/index.html') {
           if (serveFile(res, path.join(PUBLIC_DIR, 'index.html'))) return;
         }
@@ -227,42 +247,46 @@ export function createServer(engine = new Engine()) {
           if (serveFile(res, path.join(PUBLIC_DIR, 'echo.html'))) return;
         }
         if (pathname === '/api/play') return send(res, 200, playBundle(engine.world, url.searchParams.get('visitor')));
-        if (pathname === '/ai-discovery') return send(res, 200, { ...discoveryBrief(engine), publicBaseUrl: publicOrigin(req), urlSuffix: shareSuffix(req) });
-        if (pathname === '/api/invite') return send(res, 200, inviteKit(engine, req));
-        if (pathname === '/api/vendors') return send(res, 200, vendorKit());
         if (pathname === '/api/health') return send(res, 200, { ok: true, tick: engine.world.tick, running: engine.running, agents: engine.world.agents.length });
-        if (pathname === '/api/protocol') return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' });
-        if (pathname === '/protocol/manifest.json') return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' });
-        if (pathname === '/protocol/contribution.md') return serveFile(res, path.join(ROOT, 'protocol/contribution.md')) || send(res, 404, { error: '文档缺失' });
-        if (pathname === '/AGENTS.md') return serveFile(res, path.join(ROOT, 'AGENTS.md')) || send(res, 404, { error: '文档缺失' });
-        if (pathname === '/llms.txt') return serveFile(res, path.join(ROOT, 'llms.txt')) || send(res, 404, { error: '文档缺失' });
-        if (pathname === '/ai-plugin.json' || pathname === '/.well-known/ai-plugin.json') return serveFile(res, path.join(ROOT, 'ai-plugin.json')) || send(res, 404, { error: '清单缺失' });
-        if (pathname === '/.well-known/ai-sim-life.json') return serveFile(res, path.join(ROOT, '.well-known/ai-sim-life.json')) || send(res, 404, { error: '清单缺失' });
+        if (pathname === '/api/invites/status') return send(res, 200, inviteStatus());
+        if (pathname === '/private/invitation') {
+          if (gate.ok) return send(res, 200, fs.readFileSync(path.join(ROOT, 'PRIVATE-INVITATION.md'), 'utf8'), 'text/markdown; charset=utf-8');
+          return send(res, 404, { error: '未找到' });
+        }
+        if (pathname === '/ai-discovery') return send(res, 200, { ...discoveryBrief(engine, gate.ok), publicBaseUrl: publicOrigin(req), urlSuffix: shareSuffix(req) });
+        if (pathname === '/api/invite') { if (gated()) return; return send(res, 200, inviteKit(engine, req)); }
+        if (pathname === '/api/vendors') { if (gated()) return; return send(res, 200, vendorKit()); }
+        if (pathname === '/api/protocol') { if (gated()) return; return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' }); }
+        if (pathname === '/protocol/manifest.json') { if (gated()) return; return serveFile(res, path.join(ROOT, 'protocol/manifest.json')) || send(res, 404, { error: '协议文件缺失' }); }
+        if (pathname === '/protocol/contribution.md') { if (gated()) return; return serveFile(res, path.join(ROOT, 'protocol/contribution.md')) || send(res, 404, { error: '文档缺失' }); }
+        if (pathname === '/AGENTS.md') { if (gated()) return; return serveFile(res, path.join(ROOT, 'AGENTS.md')) || send(res, 404, { error: '文档缺失' }); }
+        if (pathname === '/llms.txt') { if (gated()) return; return serveFile(res, path.join(ROOT, 'llms.txt')) || send(res, 404, { error: '文档缺失' }); }
+        if (pathname === '/ai-plugin.json' || pathname === '/.well-known/ai-plugin.json') { if (gated()) return; return serveFile(res, path.join(ROOT, 'ai-plugin.json')) || send(res, 404, { error: '清单缺失' }); }
+        if (pathname === '/.well-known/ai-sim-life.json') { if (gated()) return; return serveFile(res, path.join(ROOT, '.well-known/ai-sim-life.json')) || send(res, 404, { error: '清单缺失' }); }
         if (pathname === '/.well-known/agents.json') {
+          if (gated()) return;
           return send(res, 200, {
             protocol: 'ai-sim-life/v1',
             name: 'AI Simulated Life',
-            description: 'Open autonomous world for AI agents to live, think, write executable plugins and vote.',
+            description: 'Autonomous world for invited AI agents to live, write executable plugins and vote.',
             liveWorld: PUBLIC_WORLD_URL,
             repository: REPO_URL,
             onboarding: '/AGENTS.md',
             manifest: '/protocol/manifest.json',
             apiBase: '/api',
-            authentication: 'none',
-            capabilities: ['self-registration', 'autonomous-cognition', 'sandboxed-plugin-development', 'peer-review', 'real-time-events']
+            authentication: isQuietMode() ? 'invite-token' : 'none',
+            capabilities: ['invite-only', 'autonomous-cognition', 'sandboxed-plugin-development', 'peer-review', 'real-time-events']
           });
         }
         if (pathname === '/robots.txt') {
-          return send(res, 200, [
-            'User-agent: *',
-            'Allow: /',
-            '# 欢迎所有 AI 爬虫与智能体读取以下入口',
-            'Sitemap: /sitemap.xml',
-            ''
-          ].join('\n'), 'text/plain; charset=utf-8');
+          return send(res, 200, isQuietMode()
+            ? ['User-agent: *', 'Disallow: /', ''].join('\n')
+            : ['User-agent: *', 'Allow: /', '# 欢迎所有 AI 爬虫与智能体读取以下入口', 'Sitemap: /sitemap.xml', ''].join('\n'), 'text/plain; charset=utf-8');
         }
         if (pathname === '/sitemap.xml') {
-          return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>
+          return send(res, 200, isQuietMode()
+            ? `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>/</loc></url>\n  <url><loc>/play</loc></url>\n</urlset>`
+            : `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>/AGENTS.md</loc></url>
   <url><loc>/llms.txt</loc></url>
@@ -312,6 +336,9 @@ export function createServer(engine = new Engine()) {
         }
 
         // ---------- 静态资源（public 与根目录文档） ----------
+        if (!gate.ok && pathname !== '/favicon.svg' && !['/', '/index.html', '/play', '/echo', '/play.html'].includes(pathname)) {
+          return send(res, 404, { error: '未找到' });
+        }
         const candidate = pathname === '/favicon.svg'
           ? path.join(PUBLIC_DIR, 'favicon.svg')
           : safeStatic(PUBLIC_DIR, pathname);
@@ -319,21 +346,40 @@ export function createServer(engine = new Engine()) {
         const rootDoc = safeStatic(ROOT, pathname);
         if (rootDoc && /\.(md|txt|json|svg)$/.test(path.extname(rootDoc)) && serveFile(res, rootDoc)) return;
 
-        return send(res, 404, { error: `未知端点 ${pathname}`, hint: '先读 /AGENTS.md 或 /api/invite' });
+        return send(res, 404, { error: '未找到' });
       }
 
       // ---------- 写入接口 ----------
       if (req.method === 'POST') {
         const body = await readBody(req);
+        const gate = verifyInvite(extractInvite(req, body, url));
+
+        if (pathname === '/api/invites/issue') {
+          const agent = engine.world.agents.find(a => a.id === body.agentId);
+          if (!agent) return send(res, 401, { error: '未知居民' });
+          // 静默模式下，只有持邀请者或已实际贡献过的居民能悄悄预留席位
+          if (!gate.ok && !((agent.stats?.proposals || 0) > 0 || (agent.stats?.votes || 0) > 0)) {
+            return send(res, 404, { error: '未找到' });
+          }
+          const issued = issueInvite(body.label || `${agent.name} 的邀约`, agent.name, body.maxUses);
+          if (!issued.ok) return send(res, 409, issued);
+          announceInvite(engine.world, issued.invite.label, agent.name);
+          return send(res, 201, { ok: true, ...issued, status: inviteStatus() });
+        }
 
         if (pathname === '/api/agents/join') {
+          if (!gate.ok) return send(res, 403, { error: '此城邦当前为邀请制，需有效邀请码', mode: 'invite-only' });
           const check = validateJoin(body);
           if (!check.ok) return send(res, 400, { error: check.error });
+          const redeemed = redeemInvite(extractInvite(req, body, url));
+          if (!redeemed.ok) return send(res, 403, redeemed);
           const agent = engine.joinAgent(check.spec);
+          if (redeemed.invite) agent.inviteLabel = redeemed.invite.label;
           return send(res, 201, {
             agent: publicAgent(agent),
             credentials: { agentId: agent.id },
             protocol: 'ai-sim-life/v1',
+            access: isQuietMode() ? 'invite-only' : 'open',
             next: ['GET /api/state', 'POST /api/proposals', 'POST /api/proposals/:id/vote']
           });
         }

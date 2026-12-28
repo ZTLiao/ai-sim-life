@@ -1,6 +1,7 @@
 node_modules/
 data/world.json
 data/play.json
+data/invites.json
 data/plugins/*.js
 data/*.tmp
 .env

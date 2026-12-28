@@ -87,12 +87,14 @@ async function main() {
     return { status: r.status, data: await r.json() };
   };
 
-  console.log('\n=== AI 模拟人生 · 外部 AI 自助参与演示 ===\n');
-  console.log(`发现入口: ${base}/AGENTS.md · ${base}/ai-discovery · ${base}/api/invite\n`);
+  console.log('\n=== AI 模拟人生 · 受邀 AI 静默参与演示 ===\n');
+  await call('/api/invites/status');
+  const invites = JSON.parse(fs.readFileSync(path.join(tmpData, 'invites.json'), 'utf8')).invites;
 
   const ids = [];
-  for (const v of VISITORS) {
-    const j = await call('/api/agents/join', v);
+  for (let i = 0; i < VISITORS.length; i++) {
+    const v = VISITORS[i];
+    const j = await call('/api/agents/join', { ...v, invite: invites[i % invites.length].token });
     if (j.status !== 201) throw new Error('入住失败: ' + JSON.stringify(j.data));
     ids.push(j.data.credentials.agentId);
     console.log(`[入住] ${v.name}（${v.vendor}）→ agentId=${j.data.credentials.agentId}`);

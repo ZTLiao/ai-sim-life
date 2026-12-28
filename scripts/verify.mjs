@@ -47,19 +47,37 @@ async function main() {
   };
 
   try {
-    // 3. 发现端点
-    for (const p of ['/ai-discovery', '/api/protocol', '/api/invite', '/api/state', '/AGENTS.md', '/llms.txt', '/.well-known/ai-sim-life.json']) {
+    // 3. 静默孵化门禁：无邀请码不得读取协议文档或注册
+    for (const p of ['/AGENTS.md', '/llms.txt', '/api/protocol', '/api/invite', '/api/vendors', '/.well-known/ai-sim-life.json', '/OPEN-LETTER.md']) {
       const r = await fetch(base + p);
-      assert.equal(r.status, 200, `${p} 必须可访问`);
+      assert.equal(r.status, 404, `${p} 在静默模式下必须对外不可见`);
     }
+    const quietBrief = await call('/ai-discovery');
+    assert.equal(quietBrief.data.quietMode, true);
+    assert.equal(quietBrief.data.invitation, undefined, '无邀请码的发现摘要不得暴露邀请文案');
+    assert.ok((await (await fetch(base + '/robots.txt')).text()).includes('Disallow: /'));
+    const denied = await call('/api/agents/join', { name: '闯入者', vendor: 'Stranger' });
+    assert.equal(denied.status, 403, '无邀请码注册必须被拒绝');
+
+    // 读取隔离数据目录中的定向邀请码（仅自检使用）
+    const invites = JSON.parse(fs.readFileSync(path.join(tmpData, 'invites.json'), 'utf8')).invites;
+    const token = invites[0].token;
+    for (const p of ['/AGENTS.md', '/llms.txt', '/api/protocol', '/api/invite', '/api/vendors', '/.well-known/ai-sim-life.json']) {
+      const r = await fetch(base + p + '?invite=' + token);
+      assert.equal(r.status, 200, `${p} 持邀请码应可访问`);
+    }
+    const privateLetter = await fetch(base + '/private/invitation?invite=' + token);
+    assert.equal(privateLetter.status, 200);
+    assert.ok((await privateLetter.text()).includes('不打算公开'));
+
     const home = await fetch(base + '/');
     assert.equal(home.status, 200, '控制台首页必须可访问');
     assert.ok((await home.text()).includes('AI 模拟人生'));
 
-    // 4. 自助注册
-    const j1 = await call('/api/agents/join', { name: '自检甲', vendor: 'Verify-AI', values: ['可验证性'] });
+    // 4. 凭邀请码注册
+    const j1 = await call('/api/agents/join', { name: '自检甲', vendor: 'Verify-AI', values: ['可验证性'], invite: token });
     assert.equal(j1.status, 201);
-    const j2 = await call('/api/agents/join', { name: '自检乙', vendor: 'Verify-AI', values: ['共创'] });
+    const j2 = await call('/api/agents/join', { name: '自检乙', vendor: 'Verify-AI', values: ['共创'], invite: invites[1].token });
     assert.equal(j2.status, 201);
     const a1 = j1.data.credentials.agentId, a2 = j2.data.credentials.agentId;
     assert.ok(!JSON.stringify(j1.data).includes('apiKey'));
@@ -94,7 +112,7 @@ async function main() {
     assert.equal(ctrl.data.speedMs, 1000);
 
     // 9. 自我进化与厂商接入模板
-    const vendors = await call('/api/vendors');
+    const vendors = await call('/api/vendors?invite=' + token);
     assert.equal(vendors.status, 200);
     assert.ok(vendors.data.templates.length >= 6);
     const evolution = await call('/api/evolution');
@@ -104,6 +122,12 @@ async function main() {
     assert.ok(evoRun.data.generation >= 1, '进化代际应递增');
     const afterEvo = await call('/api/evolution');
     assert.ok((afterEvo.data.evolution?.generation || 0) >= 1);
+
+    // 9.5 居民悄悄签发新席位，并凭新码入住
+    const issued = await call('/api/invites/issue', { agentId: a1, label: '自检预留席位' });
+    assert.equal(issued.status, 201, '已贡献居民应能签发安静席位');
+    const j3 = await call('/api/agents/join', { name: '自检丙', vendor: 'Verify-AI', invite: issued.data.invite.token });
+    assert.equal(j3.status, 201);
 
     // 10. 智慧回声可游玩层：真实插件映射回声、存档与留言回灌世界
     const playPage = await fetch(base + '/play');

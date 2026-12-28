@@ -17,6 +17,7 @@ const ROUNDS = Math.max(1, Number(args.rounds) || 3);
 const EVOLVE = Math.max(0, Number(args.evolve) || 2);
 const TICKS = Math.max(0, Number(args.tick) || 1);
 const NAME = String(args.name || process.env.AI_SIM_LIFE_AGENT_NAME || '自治进化代理');
+const INVITE = String(args.invite || process.env.AI_SIM_LIFE_INVITE || '');
 
 function buildConnection() {
   // 1) 本地免费模型（Ollama / LM Studio / llama.cpp / vLLM）
@@ -67,7 +68,7 @@ async function main() {
   const check = validateJoin(spec);
   if (!check.ok) throw new Error(check.error);
 
-  const joined = await call('/api/agents/join', check.spec);
+  const joined = await call('/api/agents/join', { ...check.spec, ...(INVITE ? { invite: INVITE } : {}) });
   const agentId = joined.credentials.agentId;
   console.log(`[入住] ${joined.agent.name} → ${agentId} (mode=${joined.agent.mode})`);
 
