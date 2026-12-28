@@ -18,6 +18,7 @@ const PLUGIN_DIR = path.join(ROOT, 'plugins');
 const STATUS_FILE = path.join(DATA_DIR, 'daemon-status.json');
 const JOURNAL_FILE = path.join(DATA_DIR, 'autonomy-journal.jsonl');
 const PAUSE_FILE = path.join(DATA_DIR, 'daemon.paused');
+const LOCK_FILE = path.join(DATA_DIR, 'daemon.lock');
 const LOG_FILE = path.join(DATA_DIR, 'daemon.log');
 const ONLINE_BASE = process.env.AI_SIM_DAEMON_URL || 'https://ai-sim-life.app.workbuddy.host';
 const ONLINE_SHARE = process.env.AI_SIM_DAEMON_SHARECODE || 'ODSUXJQXBP';
@@ -135,6 +136,28 @@ function setLowPriority() {
       `(Get-Process -Id ${process.pid}).PriorityClass = 'BelowNormal'`],
     { timeout: 6000, stdio: 'ignore' });
   } catch { /* 优先级设置失败不影响运行 */ }
+}
+
+function acquireLock() {
+  try {
+    const prev = Number(fs.readFileSync(LOCK_FILE, 'utf8').trim());
+    if (prev && prev !== process.pid) {
+      try {
+        process.kill(prev, 0);
+        return false;
+      } catch (err) {
+        if (err && err.code === 'EPERM') return false;
+      }
+    }
+  } catch { /* 无锁或锁损坏 */ }
+  fs.writeFileSync(LOCK_FILE, String(process.pid), 'utf8');
+  return true;
+}
+
+function releaseLock() {
+  try {
+    if (Number(fs.readFileSync(LOCK_FILE, 'utf8').trim()) === process.pid) fs.unlinkSync(LOCK_FILE);
+  } catch { /* 忽略 */ }
 }
 
 // 单次采样 Windows CPU 负载与用户键鼠空闲秒数；失败时保守降级
@@ -482,9 +505,15 @@ function sleep(ms) {
 
 async function main() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!acquireLock()) {
+    process.stdout.write(`自治守护进程已有实例在运行，本次退出（pid=${process.pid}）\n`);
+    return;
+  }
   setLowPriority();
-  process.on('SIGTERM', () => { running = false; status.state = 'stopped'; saveStatus(); process.exit(0); });
-  process.on('SIGINT', () => { running = false; status.state = 'stopped'; saveStatus(); process.exit(0); });
+  const shutdown = () => { running = false; status.state = 'stopped'; saveStatus(); releaseLock(); process.exit(0); };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  process.on('exit', releaseLock);
 
   if (process.argv.includes('--once')) {
     const r = await actOnce(true);

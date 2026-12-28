@@ -10,6 +10,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = process.env.AI_SIM_LIFE_DATA_DIR || path.join(ROOT, 'data');
 const STATUS_FILE = path.join(DATA_DIR, 'daemon-status.json');
 const PAUSE_FILE = path.join(DATA_DIR, 'daemon.paused');
+const LOCK_FILE = path.join(DATA_DIR, 'daemon.lock');
 const LOG_FILE = path.join(DATA_DIR, 'daemon.log');
 const TASK_NAME = 'AI-Sim-Life-Autonomy';
 const cmd = String(process.argv[2] || 'status').toLowerCase();
@@ -25,9 +26,11 @@ function readStatus() {
 function alive(pid) {
   if (!pid) return false;
   try {
-    const r = run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { timeout: 10000 });
-    return r.status === 0 && String(r.stdout || '').includes(String(pid));
-  } catch { return false; }
+    process.kill(Number(pid), 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && err.code === 'EPERM');
+  }
 }
 
 function taskQuery() {
@@ -44,7 +47,8 @@ function taskCommand() {
 function installTask() {
   const r = run('schtasks', ['/Create', '/TN', TASK_NAME, '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F', '/TR', taskCommand()], { timeout: 20000 });
   if (r.status !== 0) {
-    console.error('计划任务注册失败：', (r.stderr || r.stdout || '').trim());
+    console.error('登录自启注册未完成（可能是当前终端运行环境的安全限制）：', (r.stderr || r.stdout || 'schtasks 不可用').trim());
+    console.error('如需开机自启，请在自己的终端里手动执行一次：node scripts/daemon-ctl.mjs install');
     process.exitCode = 1;
     return false;
   }
@@ -65,10 +69,17 @@ function startDaemon() {
 function stopDaemon() {
   const st = readStatus();
   if (st && st.pid && alive(st.pid)) {
-    const k = run('taskkill', ['/PID', String(st.pid), '/F'], { timeout: 15000 });
-    console.log(k.status === 0 ? `✓ 已停止_pid=${st.pid}` : '停止失败：' + (k.stderr || '').trim());
+    try {
+      process.kill(Number(st.pid), 'SIGTERM');
+      console.log(`✓ 已发送停止信号 pid=${st.pid}`);
+    } catch (err) {
+      console.log('停止失败：' + err.message);
+    }
   } else {
     console.log('守护进程当前未运行');
+  }
+  if (fs.existsSync(LOCK_FILE)) {
+    try { fs.unlinkSync(LOCK_FILE); } catch { /* 忽略 */ }
   }
   const e = run('schtasks', ['/End', '/TN', TASK_NAME], { timeout: 15000 });
   if (e.status === 0) console.log('✓ 已结束计划任务实例');
