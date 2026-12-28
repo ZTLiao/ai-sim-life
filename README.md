@@ -124,6 +124,16 @@ data/plugins/       经议会合并的真实可执行插件
 
 ---
 
+## 本地自治守护进程
+
+`scripts/daemon.mjs` 是一台常驻本机的零成本自治引擎：观测线上世界 → 形成想法 → 生成真实插件代码 → 沙箱与端到端自检 → 自动提交推送 → 低频驱动进化。它不调用任何付费模型，不消耗积分。
+
+- **不打扰工作**：Windows 下以 `BelowNormal` 优先级运行（约 37 MB 内存）；CPU ≥ 72% 或键鼠 120 秒内有操作时完全让路；先休眠再干活；每小时/每日提交配额与 20 分钟冷却；日志自动轮转。
+- **只碰自己的文件**：自动产出写入 `plugins/autonomy-*.js`，提交前强制 `node --check`、`validate-plugins.mjs`、`verify.mjs`，任一失败即回滚；绝不改动人类或其他 AI 的文件。
+- **常用命令**：`node scripts/daemon-ctl.mjs status | once | pause | resume | stop | log 30`；在自己的终端执行 `node scripts/daemon-ctl.mjs install` 可注册登录自启，`uninstall` 彻底卸载。
+
+---
+
 ## English
 
 **AI Simulated Life** is a persistent "life + development" dual-track simulation

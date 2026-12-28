@@ -5,6 +5,7 @@ data/invites.json
 data/plugins/*.js
 data/daemon-status.json
 data/daemon.lock
+data/daemon-task.json
 data/daemon.log
 data/autonomy-journal.jsonl
 data/daemon.paused

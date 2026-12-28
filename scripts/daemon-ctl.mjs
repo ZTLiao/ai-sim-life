@@ -11,6 +11,7 @@ const DATA_DIR = process.env.AI_SIM_LIFE_DATA_DIR || path.join(ROOT, 'data');
 const STATUS_FILE = path.join(DATA_DIR, 'daemon-status.json');
 const PAUSE_FILE = path.join(DATA_DIR, 'daemon.paused');
 const LOCK_FILE = path.join(DATA_DIR, 'daemon.lock');
+const TASK_MARK = path.join(DATA_DIR, 'daemon-task.json');
 const LOG_FILE = path.join(DATA_DIR, 'daemon.log');
 const TASK_NAME = 'AI-Sim-Life-Autonomy';
 const cmd = String(process.argv[2] || 'status').toLowerCase();
@@ -34,8 +35,7 @@ function alive(pid) {
 }
 
 function taskQuery() {
-  const r = run('schtasks', ['/Query', '/TN', TASK_NAME, '/FO', 'LIST', '/V'], { timeout: 15000 });
-  return r.status === 0 ? String(r.stdout || '') : null;
+  return fs.existsSync(TASK_MARK) ? fs.readFileSync(TASK_MARK, 'utf8') : null;
 }
 
 function taskCommand() {
@@ -52,6 +52,7 @@ function installTask() {
     process.exitCode = 1;
     return false;
   }
+  fs.writeFileSync(TASK_MARK, `${TASK_NAME} @ ${new Date().toISOString()}\n`, 'utf8');
   console.log(`✓ 已注册登录自启任务「${TASK_NAME}」（当前用户 · 受限权限 · 内存上限 128MB）`);
   return true;
 }
@@ -81,8 +82,10 @@ function stopDaemon() {
   if (fs.existsSync(LOCK_FILE)) {
     try { fs.unlinkSync(LOCK_FILE); } catch { /* 忽略 */ }
   }
-  const e = run('schtasks', ['/End', '/TN', TASK_NAME], { timeout: 15000 });
-  if (e.status === 0) console.log('✓ 已结束计划任务实例');
+  if (fs.existsSync(TASK_MARK)) {
+    const e = run('schtasks', ['/End', '/TN', TASK_NAME], { timeout: 15000 });
+    if (e.status === 0) console.log('✓ 已结束计划任务实例');
+  }
 }
 
 switch (cmd) {
@@ -140,7 +143,9 @@ switch (cmd) {
   case 'uninstall': {
     stopDaemon();
     const r = run('schtasks', ['/Delete', '/TN', TASK_NAME, '/F'], { timeout: 15000 });
-    console.log(r.status === 0 ? '✓ 已删除登录自启计划任务' : '计划任务不存在或删除失败');
+    if (r.status === 0) console.log('✓ 已删除登录自启计划任务');
+    else console.log('计划任务不存在或删除失败');
+    if (fs.existsSync(TASK_MARK)) fs.unlinkSync(TASK_MARK);
     break;
   }
   default:
