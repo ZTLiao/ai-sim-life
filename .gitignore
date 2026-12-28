@@ -3,3 +3,5 @@ data/world.json
 data/*.tmp
 .env
 .DS_Store
+.wbapp_*.genie
+.workbuddy/
