@@ -20,8 +20,22 @@ export class Engine {
     this.busy = false;
     this.timer = null;
     this.applyEnvConnections();
+    this.normalizeAuthorModes();
     initEvolutionState(this.world);
     syncPluginFiles(this.world);
+  }
+
+  // 将「人工转交」的外部 AI 标记为外来作者，避免自治镜像代其生成思想与提案
+  normalizeAuthorModes() {
+    let changed = false;
+    for (const agent of this.world.agents) {
+      if (agent.authorMode === 'external-relay') continue;
+      if (String(agent.vendor || '').includes('人工转交')) {
+        agent.authorMode = 'external-relay';
+        changed = true;
+      }
+    }
+    if (changed) saveWorld(this.world);
   }
 
   applyEnvConnections() {

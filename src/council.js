@@ -390,7 +390,7 @@ export function reviewOpenProposals(world, rng = Math.random) {
   for (const proposal of world.proposals) {
     if (proposal.status !== 'voting') continue;
     if (world.tick - proposal.createdTick < 1) continue;
-    const voters = world.agents.filter(a => a.alive && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
+    const voters = world.agents.filter(a => a.alive && a.authorMode !== 'external-relay' && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
     // 每轮最多让 2~3 位居民评审，形成渐进式议会讨论
     const quota = Math.max(1, Math.min(voters.length, 3 - (proposal.votes.length % 3)));
     for (let i = 0; i < quota && i < voters.length; i++) {

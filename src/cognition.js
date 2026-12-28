@@ -184,6 +184,8 @@ export function applyAction(agent, world, action, rng, extraThought = '') {
 
 export async function runAgentTick(agent, world, runtime, rng, council) {
   if (!agent.alive) return;
+  // 外部 AI 经人工转交参与的居民：不应由世界代为编造其思想、行动或提案
+  if (agent.authorMode === 'external-relay') return;
   const reflection = reflect(agent, world, runtime, rng);
   agent.currentThought = reflection.thought;
 
