@@ -108,8 +108,16 @@ export class Engine {
           if (a && item.need in a.needs) a.needs[item.need] = clamp(a.needs[item.need] + Number(item.delta) * 0.25);
         }
       }
-      for (const metric of runExtension(this.runtime, 'ui.widget', ctx, w)) {
-        if (metric.value?.label) w.widgetValues[metric.pluginId] = { label: metric.value.label, value: metric.value.value, from: metric.name };
+      // 折叠聚合：同标签指标只保留最新一个，避免同质化 widget 卡片刷屏
+      const metrics = runExtension(this.runtime, 'ui.widget', ctx, w);
+      const seenLabels = new Set();
+      for (const key of Object.keys(w.widgetValues)) delete w.widgetValues[key];
+      for (const metric of metrics.slice().reverse()) {
+        const label = metric.value?.label;
+        if (!label || seenLabels.has(label)) continue;
+        seenLabels.add(label);
+        w.widgetValues[metric.pluginId] = { label, value: metric.value.value, from: metric.name };
+        if (seenLabels.size >= 6) break;
       }
 
       // 2) 每位居民自主感知-反思-计划-行动-创造

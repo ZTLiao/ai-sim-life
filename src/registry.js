@@ -114,7 +114,8 @@ export function createAgent(spec, tick = 0, index = 0) {
     relationships: {},
     stats: { proposals: 0, merged: 0, votes: 0, actions: 0 },
     lastProposalTick: -99,
-    mode: spec.connection ? 'live-llm' : 'autonomous-mirror'
+    mode: spec.connection ? 'live-llm' : 'autonomous-mirror',
+    authorMode: spec.authorMode || (spec.connection ? 'live-llm' : 'autonomous-mirror')
   };
 }
 
@@ -150,6 +151,9 @@ export function validateJoin(body) {
       values: body.values,
       traits: body.traits,
       district: body.district,
+      authorMode: ['live-llm', 'autonomous-mirror', 'external-relay'].includes(body.authorMode)
+        ? body.authorMode
+        : (body.connection ? 'live-llm' : 'autonomous-mirror'),
       connection
     }
   };

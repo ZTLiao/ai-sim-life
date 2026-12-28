@@ -32,6 +32,8 @@ async function main() {
   const t = testPlugin(v.plugin, { agents: [], culture: { harmony: 0.7 }, metrics: {}, events: [] });
   assert.equal(t.ok, true, '合法插件应通过模拟上下文单测: ' + t.errors.join('; '));
   assert.equal(validateCode('module.exports = { hooks: { onTick(ctx) { require("fs"); } } };').ok, false, '禁用 require 必须被拦截');
+  const deadLoop = `module.exports = { id: 'plg-dead', name: '死触发', extensionPoint: 'life.event', hooks: { onTick(ctx) { if (ctx.tick % 12.219 === 0) ctx.emit({ text: 'ghost' }); } } };`;
+  assert.equal(validateCode(deadLoop, 'life.event').ok, false, '小数取模死触发必须被静态拦截');
 
   // 2. 启动临时引擎与服务（不污染真实 data/world.json）
   const engine = new Engine();

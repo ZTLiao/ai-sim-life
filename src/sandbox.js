@@ -11,7 +11,10 @@ const FORBIDDEN_RULES = [
   [/__proto__|\bconstructor\b|\bprototype\b/, '禁止原型链操作'],
   [/\bfetch\s*\(|XMLHttpRequest|WebSocket/, '禁止网络访问'],
   [/\bsetTimeout\b|\bsetInterval\b/, '禁止定时器'],
-  [/while\s*\(\s*true\s*\)|for\s*\(\s*;;\s*\)/, '禁止无限循环']
+  [/while\s*\(\s*true\s*\)|for\s*\(\s*;;\s*\)/, '禁止无限循环'],
+  // 进化史上出现过 ctx.tick % 12.219 === 0 这类小数周期，整数 tick 下几乎永不命中，
+  // 形成「看似已合并、实则静默」的幽灵插件。这里从静态入口彻底封死。
+  [/ctx\.tick\s*%\s*\d+\.\d+/, '取模周期必须是整数：小数周期会在整数 tick 下形成永不触发的死插件']
 ];
 
 const VALID_EXTENSIONS = new Set([
