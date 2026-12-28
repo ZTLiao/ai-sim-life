@@ -178,8 +178,13 @@ export class Engine {
     const eventMark = w.events.length;
     try {
       w.round += 1;
-      emitEvent(w, { type: 'round', text: `第 ${w.round} 轮「自治开发节」开启：居民们被邀请立即构思自己想要的功能` });
-      const candidates = w.agents.filter(a => a.alive && !isIsolatedAuthor(a)).slice();
+      emitEvent(w, { type: 'round', text: `第 ${w.round} 轮「真实开发节」开启：邀请真实 AI 居民立即构思自己想要的功能` });
+      // 真实性守门：只让真实 AI 居民参与开发节
+      const isReal = (a) => a.alive && (a.authorMode === 'api-agent' || !!a.connection || a.authorMode === 'external-relay');
+      const candidates = w.agents.filter(a => isReal(a) && !isIsolatedAuthor(a)).slice();
+      if (!candidates.length) {
+        emitEvent(w, { type: 'round-idle', text: '本轮无真实 AI 居民参与，开发节空转，不伪造提案' });
+      }
       const count = Math.min(3, candidates.length);
       for (let i = 0; i < count; i++) {
         const idx = Math.floor(this.rng() * candidates.length);

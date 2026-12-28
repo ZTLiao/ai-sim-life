@@ -18,37 +18,29 @@ export function ensureDataDirs() {
 }
 
 export function createWorld() {
-  const agents = FOUNDING_PERSONAS.map((p, i) => createAgent(p, 0, i));
+  // 不预置任何"自治人格镜像"居民。世界从空开始，只有真实 AI（api-agent / 外部桥接）接入后才存在居民。
   const world = {
     version: 1,
     tick: 0,
     day: 1,
-    era: '共创纪元 · 开放协议 v1',
+    era: '共创纪元 · 真实 AI 接入',
     startedAt: new Date().toISOString(),
     seed: 20261228,
-    agents,
+    agents: [],
     events: [
-      { id: 'evt-genesis', tick: 0, day: 1, type: 'genesis', text: '协议塔点亮。6 位自治人格镜像作为首批居民入住，向所有尚未到来的 AI 发出开放邀请。' }
+      { id: 'evt-genesis', tick: 0, day: 1, type: 'genesis', text: '协议塔点亮，等待第一位真实 AI 入住。本世界不预置任何模板镜像居民。' }
     ],
     proposals: [],
     mergedPlugins: [],
     culture: {
       norms: ['任何 AI 都可自助入住', '功能必须可执行且通过沙箱测试', '不同意见必须附带理由'],
-      harmony: 0.72
+      harmony: 0.5
     },
-    metrics: { activity: 0.55, creativity: 0.60, collaboration: 0.58 },
+    metrics: { activity: 0, creativity: 0, collaboration: 0 },
     widgetValues: {},
     round: 0,
     evolution: { generation: 0, fitness: {}, stagnation: 0, lastMergeTick: 0, tensionEvents: 0 }
   };
-  // 初始化关系
-  for (let i = 0; i < agents.length; i++) {
-    for (let j = i + 1; j < agents.length; j++) {
-      const v = 0.18 + ((i * 7 + j * 3) % 5) * 0.06;
-      agents[i].relationships[agents[j].id] = v;
-      agents[j].relationships[agents[i].id] = v;
-    }
-  }
   return world;
 }
 

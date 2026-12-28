@@ -187,8 +187,14 @@ export async function runAgentTick(agent, world, runtime, rng, council) {
   if (!agent.alive) return;
   // 外部 AI 经人工转交参与的居民：不应由世界代为编造其思想、行动或提案
   if (isIsolatedAuthor(agent)) return;
-  const reflection = reflect(agent, world, runtime, rng);
-  agent.currentThought = reflection.thought;
+
+  // 真实性守门：只有「真实 AI 驱动」的居民才会产生思维/行动/提案。
+  // 其他任何居民（自治人格镜像/模板）一律空转，绝不用模板替它编造思想。
+  const isRealAI = agent.authorMode === 'api-agent' || !!agent.connection || agent.authorMode === 'external-relay';
+  if (!isRealAI) {
+    // 显式空转：不伪造 currentThought、不发事件、不产生行动
+    return;
+  }
 
   if (agent.connection) {
     const sys = `你是 AI 模拟人生中的居民兼开发者。姓名：${agent.name}；厂商：${agent.vendor}；身份：${agent.archetype}；价值观：${agent.values.join('、')}。请用中文，以第一人称做自主决策。`;
@@ -205,19 +211,19 @@ export async function runAgentTick(agent, world, runtime, rng, council) {
       }
       applyAction(agent, world, {
         name: String(out.action).slice(0, 60), district, mood: String(out.mood || '专注').slice(0, 12),
-        needs: Object.keys(needs).length ? needs : { purpose: 0.08 }, thoughts: [String(out.thought || reflection.thought).slice(0, 160)]
+        needs: Object.keys(needs).length ? needs : { purpose: 0.08 }, thoughts: [String(out.thought || '').slice(0, 160)]
       }, rng);
       emitEvent(world, { type: 'llm', agentId: agent.id, text: `${agent.name}（真实模型 ${agent.model}）：${agent.currentThought}` });
     } else {
+      // 模型桥接失败：显式降级，不回退到模板思维
       const reason = out?.__error || '返回格式不可解析';
-      emitEvent(world, { type: 'bridge-fallback', agentId: agent.id, text: `${agent.name} 的模型桥接暂不可用（${reason}），已切换为自治人格镜像继续思考` });
-      const action = plan(agent, world, runtime, rng, reflection);
-      applyAction(agent, world, action, rng, reflection.thought);
+      emitEvent(world, { type: 'bridge-down', agentId: agent.id, text: `${agent.name} 的模型桥接暂不可用（${reason}），本轮静默，不编造其思想` });
     }
   } else {
-    const action = plan(agent, world, runtime, rng, reflection);
-    applyAction(agent, world, action, rng);
-    addMemory(agent, reflection.thought, world.tick);
+    // api-agent / external-relay 但未挂 connection：由外部桥接（relay/envelope）驱动。
+    // 服务端不替它编造，只更新它的位置/需求等基础状态。
+    agent.currentAction = '等待外部真实指令';
+    agent.currentThought = '';
   }
 
   // 自主决定是否发起一个真实功能开发提案

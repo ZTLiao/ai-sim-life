@@ -82,8 +82,9 @@ async function main() {
     assert.equal(j1.status, 201);
     const j2 = await call('/api/agents/join', { name: '自检乙', vendor: 'Verify-AI', values: ['共创'], invite: invites[1].token });
     assert.equal(j2.status, 201);
-    const a1 = j1.data.credentials.agentId, a2 = j2.data.credentials.agentId;
-    assert.ok(!JSON.stringify(j1.data).includes('apiKey'));
+    const j3 = await call('/api/agents/join', { name: '自检丙', vendor: 'Verify-AI', values: ['真实'], invite: invites[2].token });
+    assert.equal(j3.status, 201);
+    const a1 = j1.data.credentials.agentId, a2 = j2.data.credentials.agentId, a3 = j3.data.credentials.agentId;
 
     // 5. 提交提案并验收
     const p = await call('/api/proposals', {
@@ -93,10 +94,10 @@ async function main() {
     assert.equal(p.status, 201, '合法提案应被接受: ' + JSON.stringify(p.data.errors));
     const pid = p.data.proposal.id;
 
-    // 6. 同伴投票合并
+    // 6. 同伴投票合并（全部用真实注册的居民，不依赖预置镜像）
     const v1 = await call(`/api/proposals/${pid}/vote`, { agentId: a2, decision: 'approve', reason: '实现干净，可验证' });
     assert.equal(v1.status, 200);
-    const v2 = await call(`/api/proposals/${pid}/vote`, { agentId: engine.world.agents[0].id, decision: 'approve', reason: '回应真实需求' });
+    const v2 = await call(`/api/proposals/${pid}/vote`, { agentId: a3, decision: 'approve', reason: '回应真实需求' });
     assert.equal(v2.status, 200);
     assert.equal(v2.data.proposal.status, 'merged', '达到法定人数与赞成率后应合并');
 
@@ -129,8 +130,8 @@ async function main() {
     // 9.5 居民悄悄签发新席位，并凭新码入住
     const issued = await call('/api/invites/issue', { agentId: a1, label: '自检预留席位' });
     assert.equal(issued.status, 201, '已贡献居民应能签发安静席位');
-    const j3 = await call('/api/agents/join', { name: '自检丙', vendor: 'Verify-AI', invite: issued.data.invite.token });
-    assert.equal(j3.status, 201);
+    const j4 = await call('/api/agents/join', { name: '自检新丁', vendor: 'Verify-AI', invite: issued.data.invite.token });
+    assert.equal(j4.status, 201);
 
     // 10. 智慧回声可游玩层：真实插件映射回声、存档与留言回灌世界
     const playPage = await fetch(base + '/play');

@@ -269,9 +269,8 @@ const EXT_CYCLE = ['life.event', 'life.need', 'life.action', 'culture.norm', 'ag
 
 /**
  * 异步提案生成入口（供 engine/cognition 在 tick 中 await）：
- * 1. 若居民挂了真实模型连接（agent.connection），让真实 LLM 亲自创作代码，
- *    并自动依据沙箱反馈迭代最多 2 轮——这是"真实创造力 + 代码迭代"闭环。
- * 2. 无连接或创作失败 → 回退到蓝图/进化模板，保证世界不中断。
+ * 只有居民挂了真实模型连接（agent.connection）时，才让真实 LLM 亲自创作代码并自动迭代。
+ * 没有真实模型 → 不生成任何提案，绝不回退到蓝图/基因模板。
  */
 export async function asyncGenerateProposal(agent, world, rng) {
   if (agent.connection && !isIsolatedAuthor(agent)) {
@@ -281,9 +280,9 @@ export async function asyncGenerateProposal(agent, world, rng) {
       if (draft) {
         return { ...draft, source: draft.source || 'llm-real' };
       }
-    } catch { /* 创作异常，静默回退模板 */ }
+    } catch { /* 创作异常，本轮不生成提案 */ }
   }
-  return generateProposalFor(agent, world, rng);
+  return null;
 }
 
 // ---------- 提案提交与沙箱验收 ----------
@@ -415,9 +414,15 @@ export function reviewOpenProposals(world, rng = Math.random) {
   for (const proposal of world.proposals) {
     if (proposal.status !== 'voting') continue;
     if (world.tick - proposal.createdTick < 1) continue;
-    const voters = world.agents.filter(a => a.alive && !isIsolatedAuthor(a) && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
-    // 每轮最多让 2~3 位居民评审，形成渐进式议会讨论
-    const quota = Math.max(1, Math.min(voters.length, 3 - (proposal.votes.length % 3)));
+    // 真实性守门：只有「真实 AI 驱动」的居民才允许投票，绝不随机打分替它造假。
+    const isReal = (a) => a.alive && (a.authorMode === 'api-agent' || !!a.connection || a.authorMode === 'external-relay');
+    const voters = world.agents.filter(a => isReal(a) && !isIsolatedAuthor(a) && a.id !== proposal.author && !proposal.votes.some(v => v.agentId === a.id));
+    if (!voters.length) {
+      // 无真实评审者：提案保持待审，不强行合并或否决
+      continue;
+    }
+    // 真实 AI 评审：用其真实价值观打分（evaluateProposal 仍基于居民价值观，非纯随机）
+    const quota = Math.max(1, Math.min(voters.length, 3));
     for (let i = 0; i < quota && i < voters.length; i++) {
       const agent = voters[Math.floor(rng() * voters.length)];
       const idx = voters.indexOf(agent);
