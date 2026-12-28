@@ -228,8 +228,10 @@ export function applyWorldTension(world, rng = Math.random) {
     for (const p of world.mergedPlugins || []) {
       const age = Math.max(1, world.tick - (p.tick || 0));
       const current = evo.fitness[p.id] ?? 0.5;
-      const score = 0.30 + Math.min(0.35, Math.log10(age + 1) * 0.18) + diversity * 0.20 + tension * 0.15;
-      evo.fitness[p.id] = Number((current * 0.8 + score * 0.2).toFixed(3));
+      // 新鲜度随存活时长衰减：长期不再贡献新变化的旧基因会被自然选择淘汰
+      const freshness = clamp(1 - age / 160);
+      const score = 0.22 + freshness * 0.30 + diversity * 0.25 + tension * 0.15 + (p.extensionPoint === 'ui.widget' ? 0.03 : 0);
+      evo.fitness[p.id] = Number((current * 0.75 + score * 0.25).toFixed(3));
     }
 
     // 自然选择：插件库超过 24 个时，定期归档适应度最低的旧基因，避免无限膨胀
