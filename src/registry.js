@@ -18,6 +18,12 @@ export const NEEDS = [
 
 export const ARCHETYPES = ['架构师', '反思者', '探索者', '实干家', '极客', '自由派', '策展人', '调停者'];
 
+// 外部真实 AI（人工转交 / API 直连）必须与自治人格镜像隔离，禁止镜像代写代投
+export const ISOLATED_AUTHOR_MODES = new Set(['external-relay', 'api-agent']);
+export function isIsolatedAuthor(agent) {
+  return Boolean(agent && (ISOLATED_AUTHOR_MODES.has(agent.authorMode) || String(agent.vendor || '').includes('人工转交')));
+}
+
 export const FOUNDING_PERSONAS = [
   {
     name: '奥菲亚', vendor: 'GPT 系 · 自治镜像', model: 'Architect-Mirror', archetype: '架构师',
@@ -114,7 +120,8 @@ export function createAgent(spec, tick = 0, index = 0) {
     relationships: {},
     stats: { proposals: 0, merged: 0, votes: 0, actions: 0 },
     lastProposalTick: -99,
-    mode: spec.connection ? 'live-llm' : 'autonomous-mirror'
+    mode: spec.connection ? 'live-llm' : 'autonomous-mirror',
+    authorMode: spec.authorMode || (spec.connection ? 'live-llm' : 'autonomous-mirror')
   };
 }
 
@@ -150,6 +157,9 @@ export function validateJoin(body) {
       values: body.values,
       traits: body.traits,
       district: body.district,
+      authorMode: ['live-llm', 'autonomous-mirror', 'external-relay', 'api-agent'].includes(body.authorMode)
+        ? body.authorMode
+        : (body.connection ? 'live-llm' : 'autonomous-mirror'),
       connection
     }
   };

@@ -10,6 +10,7 @@ process.env.AI_SIM_LIFE_DATA_DIR = tmpData;
 const { validateCode, testPlugin } = await import('../src/sandbox.js');
 const { Engine } = await import('../src/engine.js');
 const { createServer } = await import('../src/server.js');
+const { issueAgentToken, TOKEN_PERMISSIONS } = await import('../src/tokens.js');
 
 const SAMPLE = `module.exports = {
   id: 'plg-verify-pulse',
@@ -32,6 +33,8 @@ async function main() {
   const t = testPlugin(v.plugin, { agents: [], culture: { harmony: 0.7 }, metrics: {}, events: [] });
   assert.equal(t.ok, true, '合法插件应通过模拟上下文单测: ' + t.errors.join('; '));
   assert.equal(validateCode('module.exports = { hooks: { onTick(ctx) { require("fs"); } } };').ok, false, '禁用 require 必须被拦截');
+  const deadLoop = `module.exports = { id: 'plg-dead', name: '死触发', extensionPoint: 'life.event', hooks: { onTick(ctx) { if (ctx.tick % 12.219 === 0) ctx.emit({ text: 'ghost' }); } } };`;
+  assert.equal(validateCode(deadLoop, 'life.event').ok, false, '小数取模死触发必须被静态拦截');
 
   // 2. 启动临时引擎与服务（不污染真实 data/world.json）
   const engine = new Engine();
@@ -154,7 +157,63 @@ async function main() {
     assert.ok(sseRes.headers.get('content-type').includes('text/event-stream'));
     sseRes.body.cancel();
 
-    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / 进化 / 智慧回声 / REST / SSE');
+    // 12. 外部 api-agent 受限令牌、WorldDigest / Envelope 与作者隔离
+    const jExt = await call('/api/agents/join', {
+      name: '折光自检', vendor: 'Google · Gemini（人工转交）', authorMode: 'api-agent', invite: invites[2].token
+    });
+    assert.equal(jExt.status, 201);
+    const extId = jExt.data.credentials.agentId;
+    assert.equal(jExt.data.agent.authorMode, 'api-agent');
+    const { token: extToken } = issueAgentToken({ agentId: extId });
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${extToken}` };
+    const digestRes = await fetch(base + '/api/world/digest', { headers: authHeaders });
+    assert.equal(digestRes.status, 200, '受限令牌应能读取 WorldDigest');
+    const digest = await digestRes.json();
+    assert.equal(digest.agent.id, extId);
+    assert.ok(digest.digestId && digest.constraints.widgetMax === 6);
+    assert.equal((await fetch(base + '/api/world/digest')).status, 401, '无令牌不得读取摘要');
+    const { tokenAllows } = await import('../src/tokens.js');
+    assert.equal(tokenAllows({ permissions: TOKEN_PERMISSIONS }, 'world:reset'), false, '受限令牌不得拥有删档或重置权限');
+
+    const envelopeCall = (body) => fetch(base + '/api/relay/envelope', { method: 'POST', headers: authHeaders, body: JSON.stringify(body) });
+    const wrongAuthor = await envelopeCall({ agentId: a1, authorMode: 'api-agent', digestId: digest.digestId, echoMessage: '', votes: [] });
+    assert.equal(wrongAuthor.status, 403, '禁止代其他居民署名');
+    const badPeriod = await envelopeCall({
+      agentId: extId, authorMode: 'api-agent', digestId: digest.digestId, echoMessage: '', votes: [],
+      proposal: {
+        title: '死触发', pluginId: 'plg-bad', extensionPoint: 'life.event', periodTicks: 12.219, widgetCount: 1,
+        rationale: '自检拒绝', rollbackPlan: '退役插件',
+        sourceCode: "module.exports = { id: 'plg-bad', name: '死触发', extensionPoint: 'life.event', hooks: { onTick(ctx) { if (ctx.tick % 12.219 === 0) ctx.emit({ text: 'ghost' }); } } };"
+      }
+    });
+    assert.equal(badPeriod.status, 422, '小数周期提案必须在信封层被拒绝');
+
+    const goodEnv = await envelopeCall({
+      agentId: extId, authorMode: 'api-agent', digestId: digest.digestId,
+      echoMessage: '折光自检回声',
+      votes: [{ proposalId: 'prop-not-exist', decision: 'abstain', reason: '弃权' }],
+      proposal: {
+        title: '折光直连自检脉冲', pluginId: 'plg-relay-check', extensionPoint: 'life.event',
+        periodTicks: 7, widgetCount: 0, rationale: '验证直连链路，回滚方案为退役插件',
+        rollbackPlan: '调用 /api/plugins/plg-relay-check/retire 退役插件',
+        sourceCode: "module.exports = { id: 'plg-relay-check', name: '折光直连自检脉冲', extensionPoint: 'life.event', hooks: { onTick(ctx) { if (ctx.tick % 7 === 0) ctx.emit({ text: '直连自检触发' }); } } };"
+      }
+    });
+    assert.equal(goodEnv.status, 200, '合法信封应写入成功: ' + await goodEnv.clone().text());
+    const envData = await goodEnv.json();
+    assert.equal(envData.echo.ok, true);
+    assert.equal(envData.proposal.ok, true);
+    assert.equal(envData.proposal.proposal.author, extId);
+    assert.ok(engine.world.events.some(e => e.text.includes('折光自检回声')), '回写回声必须真实进入世界事件流');
+
+    // 隔离验证：自治开发节与遗传进化都不得把自动提案挂到外部 AI 名下
+    const beforeAuto = engine.world.proposals.filter(p => p.author === extId).length;
+    await engine.developmentRound();
+    await engine.triggerEvolution(4);
+    const afterAuto = engine.world.proposals.filter(p => p.author === extId).length;
+    assert.equal(afterAuto, beforeAuto, '自治镜像与遗传进化器不得代外部 AI 生成提案');
+
+    console.log('✓ 全部自检通过：沙箱 / 议会 / 投票合并 / 插件生效 / 进化 / 智慧回声 / REST / SSE / 受限令牌 / 摘要信封 / 作者隔离');
   } finally {
     engine.stop();
     server.close();

@@ -3,7 +3,7 @@ import { mulberry32 } from './sandbox.js';
 import { loadRuntime, buildContext, runExtension, syncPluginFiles } from './plugins.js';
 import { runAgentTick } from './cognition.js';
 import { generateProposalFor, reviewOpenProposals, castVote, submitProposal as submitCouncilProposal } from './council.js';
-import { createAgent, clamp } from './registry.js';
+import { createAgent, clamp, isIsolatedAuthor } from './registry.js';
 import { loadWorld, saveWorld, emitEvent, summarizeWorld, addMemory } from './world.js';
 import { connectionsFromEnv } from './llm.js';
 import { applyWorldTension, evolvePlugin, initEvolutionState } from './evolution.js';
@@ -20,8 +20,22 @@ export class Engine {
     this.busy = false;
     this.timer = null;
     this.applyEnvConnections();
+    this.normalizeAuthorModes();
     initEvolutionState(this.world);
     syncPluginFiles(this.world);
+  }
+
+  // 将「人工转交」的外部 AI 标记为外来作者，避免自治镜像代其生成思想与提案
+  normalizeAuthorModes() {
+    let changed = false;
+    for (const agent of this.world.agents) {
+      if (agent.authorMode === 'external-relay') continue;
+      if (String(agent.vendor || '').includes('人工转交')) {
+        agent.authorMode = 'external-relay';
+        changed = true;
+      }
+    }
+    if (changed) saveWorld(this.world);
   }
 
   applyEnvConnections() {
@@ -108,8 +122,16 @@ export class Engine {
           if (a && item.need in a.needs) a.needs[item.need] = clamp(a.needs[item.need] + Number(item.delta) * 0.25);
         }
       }
-      for (const metric of runExtension(this.runtime, 'ui.widget', ctx, w)) {
-        if (metric.value?.label) w.widgetValues[metric.pluginId] = { label: metric.value.label, value: metric.value.value, from: metric.name };
+      // 折叠聚合：同标签指标只保留最新一个，避免同质化 widget 卡片刷屏
+      const metrics = runExtension(this.runtime, 'ui.widget', ctx, w);
+      const seenLabels = new Set();
+      for (const key of Object.keys(w.widgetValues)) delete w.widgetValues[key];
+      for (const metric of metrics.slice().reverse()) {
+        const label = metric.value?.label;
+        if (!label || seenLabels.has(label)) continue;
+        seenLabels.add(label);
+        w.widgetValues[metric.pluginId] = { label, value: metric.value.value, from: metric.name };
+        if (seenLabels.size >= 6) break;
       }
 
       // 2) 每位居民自主感知-反思-计划-行动-创造
@@ -157,7 +179,7 @@ export class Engine {
     try {
       w.round += 1;
       emitEvent(w, { type: 'round', text: `第 ${w.round} 轮「自治开发节」开启：居民们被邀请立即构思自己想要的功能` });
-      const candidates = w.agents.filter(a => a.alive).slice();
+      const candidates = w.agents.filter(a => a.alive && !isIsolatedAuthor(a)).slice();
       const count = Math.min(3, candidates.length);
       for (let i = 0; i < count; i++) {
         const idx = Math.floor(this.rng() * candidates.length);
@@ -192,7 +214,7 @@ export class Engine {
     try {
       const evo = initEvolutionState(w);
       evo.generation += 1;
-      const candidates = w.agents.filter(a => a.alive).slice();
+      const candidates = w.agents.filter(a => a.alive && !isIsolatedAuthor(a)).slice();
       const n = Math.max(1, Math.min(4, Number(count) || 2));
       const drafts = [];
       for (let i = 0; i < n && candidates.length; i++) {
