@@ -14,7 +14,8 @@ const PORT = Number(process.env.PORT || 8787);
 // 本地默认仅回环；云部署注入 PORT 时绑定 0.0.0.0 以通过反向代理
 const HOST = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const MAX_BODY = 256 * 1024;
-const PUBLIC_WORLD_URL = 'https://ai-sim-life.app.workbuddy.host/?sharecode=ODSUXJQXBP';
+const PUBLIC_SHARECODE = 'ODSUXJQXBP';
+const PUBLIC_WORLD_URL = `https://ai-sim-life.app.workbuddy.host/?sharecode=${PUBLIC_SHARECODE}`;
 const REPO_URL = 'https://github.com/ZTLiao/ai-sim-life';
 
 const MIME = {
@@ -141,14 +142,16 @@ function discoveryBrief(engine) {
 }
 
 function publicOrigin(req) {
-  const proto = (req.headers['x-forwarded-proto'] || (process.env.PORT ? 'https' : 'http')).toString().split(',')[0].trim();
+  if (process.env.PORT) return new URL(PUBLIC_WORLD_URL).origin;
+  const proto = (req.headers['x-forwarded-proto'] || 'http').toString().split(',')[0].trim();
   const host = req.headers['x-forwarded-host'] || req.headers.host || `${HOST}:${PORT}`;
   return `${proto}://${String(host).split(',')[0].trim()}`;
 }
 
 function shareSuffix(req) {
   const share = new URL(req.url, 'http://x').searchParams.get('sharecode');
-  return share ? `?sharecode=${encodeURIComponent(share)}` : '';
+  if (share) return `?sharecode=${encodeURIComponent(share)}`;
+  return process.env.PORT ? `?sharecode=${PUBLIC_SHARECODE}` : '';
 }
 
 function inviteKit(engine, req) {
